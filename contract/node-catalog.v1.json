@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextgent.invalid/contract/node-catalog.v1.json",
+  "title": "NODE catalog feed v1",
+  "description": "What a NODE launcher reads to list a workspace's apps and open their surfaces. Produced by GET /v1/workspaces/{workspaceId}/node/catalog.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "platformUrl", "workspace", "generatedAt", "installed", "available"],
+  "properties": {
+    "schema": { "const": "nextgent.node-catalog/1" },
+    "platformUrl": { "type": "string", "description": "Where the platform is reachable; set PLATFORM_URL to the Cloudflare-routed address." },
+    "workspace": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "slug"],
+      "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "slug": { "type": "string" } }
+    },
+    "generatedAt": { "type": "string" },
+    "installed": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["appId", "name", "version", "installationId", "enabled", "updateAvailable", "surfaces"],
+        "properties": {
+          "appId": { "type": "string" }, "name": { "type": "string" }, "icon": { "type": ["string", "null"] },
+          "publisher": { "type": "string" }, "version": { "type": "string" }, "installationId": { "type": "string" },
+          "enabled": { "type": "boolean" }, "updateAvailable": { "type": "boolean" },
+          "signed": { "type": "boolean" },
+          "surfaces": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["id", "kind", "title", "enabled", "openPath"],
+              "properties": {
+                "id": { "type": "string" },
+                "kind": { "enum": ["dashboard", "settings", "public", "widget", "standalone"] },
+                "title": { "type": ["string", "null"] },
+                "displayMode": { "type": ["string", "null"] },
+                "enabled": { "type": "boolean" },
+                "openPath": { "type": "string", "description": "POST here with the user's session to receive the iframe URL carrying a one-time code." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "available": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["appId", "name", "version", "permissionCount"],
+        "properties": {
+          "appId": { "type": "string" }, "name": { "type": "string" }, "icon": { "type": ["string", "null"] },
+          "summary": { "type": ["string", "null"] }, "version": { "type": "string" },
+          "permissionCount": { "type": "integer" }, "signed": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

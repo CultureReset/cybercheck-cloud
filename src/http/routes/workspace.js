@@ -21,6 +21,8 @@ import { usageSummary } from '../../usage.js';
 import { createPairingCode, listConflicts } from '../../sync.js';
 import { assertExecutorCan } from '../../physical.js';
 import * as knowledge from '../../knowledge.js';
+import { mapTenant, unmapTenant, tenantsFor } from '../../external-identity.js';
+import { nodeCatalog } from '../../node-catalog.js';
 
 export const router = Router({ mergeParams: true });
 
@@ -295,3 +297,16 @@ router.delete('/:workspaceId/memories/:memoryId', async (req,res) => {
   res.json(await knowledge.forget({ workspaceId: req.workspace.id, userId: req.user.id, role: req.workspace.role, memoryId: req.params.memoryId }));
 });
 const pick = (body, keys) => Object.fromEntries(keys.filter(k => body?.[k] !== undefined).map(k => [k, body[k]]));
+
+router.get('/:workspaceId/node/catalog', async (req,res) => {
+  res.json(await nodeCatalog(req.workspace));
+});
+router.get('/:workspaceId/external-tenants', admin, async (req,res) => {
+  res.json({ tenants: await tenantsFor(req.workspace.id) });
+});
+router.post('/:workspaceId/external-tenants', admin, async (req,res) => {
+  res.status(201).json(await mapTenant({ providerId: req.body?.providerId, token: req.body?.token, userId: req.user.id, workspaceId: req.workspace.id }));
+});
+router.delete('/:workspaceId/external-tenants/:providerId', admin, async (req,res) => {
+  res.json(await unmapTenant({ providerId: req.params.providerId, workspaceId: req.workspace.id }));
+});
