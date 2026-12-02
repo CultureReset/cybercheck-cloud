@@ -21,6 +21,7 @@ import { usageSummary } from '../../usage.js';
 import { createPairingCode, listConflicts } from '../../sync.js';
 import { assertExecutorCan } from '../../physical.js';
 import * as knowledge from '../../knowledge.js';
+import { channelFor, validateMessage } from '../../channels.js';
 import { mapTenant, unmapTenant, tenantsFor } from '../../external-identity.js';
 import { nodeCatalog } from '../../node-catalog.js';
 
@@ -176,6 +177,7 @@ router.post('/:workspaceId/tasks', admin, async (req, res) => {
   const { kind, input, idempotencyKey, runAt } = req.body ?? {};
   const data = validateTask(kind, input);
   if (kind === 'runtime') runtimeFor(req.workspace.id, data.runtimeId);
+  if (kind === 'message') validateMessage(channelFor(req.workspace.id, data.channelId), data);
   if (kind === 'physical_action') await assertExecutorCan(req.workspace.id, data.deviceId, data.action);
   res.status(202).json({ task: await submitTask({
     workspaceId: req.workspace.id, userId: req.user.id,

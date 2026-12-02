@@ -27,7 +27,8 @@
     "test:hybrid": "node --test test/hybrid.mjs",
     "test:physical": "node --test test/physical.mjs",
     "test:knowledge": "node --test test/knowledge.mjs",
-    "test:node": "node --test test/node-gcr.mjs"
+    "test:node": "node --test test/node-gcr.mjs",
+    "test:business": "node --test test/business.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

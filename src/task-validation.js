@@ -9,6 +9,12 @@ const inputSchemas = {
     title: z.string().min(1).max(150),
     prompt: z.string().min(1).max(12_000),
   }).strict(),
+  message: z.object({
+    channelId: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
+    to: z.string().min(1).max(500),
+    subject: z.string().max(200).optional(),
+    body: z.string().min(1).max(20_000),
+  }).strict(),
   physical_action: z.object({
     deviceId: z.string().uuid(),
     action: z.string().regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/).max(64),

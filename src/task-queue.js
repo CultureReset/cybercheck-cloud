@@ -13,11 +13,11 @@ export async function submitTask({
   idempotencyKey, runAt = new Date().toISOString(),
 }, db = null) {
   if (!db) return tx(client => submitTask({ workspaceId, installationId, userId, kind, input, idempotencyKey, runAt }, client));
-  if (!['notification', 'agent_read', 'runtime', 'physical_action'].includes(kind) ||
+  if (!['notification', 'agent_read', 'runtime', 'physical_action', 'message'].includes(kind) ||
       typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || idempotencyKey.length > 200 ||
       !input || typeof input !== 'object' || Array.isArray(input) ||
       !Number.isFinite(Date.parse(runAt))) throw badRequest('Invalid task request');
-  const state = ['runtime', 'physical_action'].includes(kind) ? 'awaiting_approval' : 'queued';
+  const state = ['runtime', 'physical_action', 'message'].includes(kind) ? 'awaiting_approval' : 'queued';
   const row = await db.one(
     `insert into platform.tasks(workspace_id, installation_id, requested_by, kind, input, idempotency_key, state, run_at)
       values ($1,$2,$3,$4,$5,$6,$7,$8)
@@ -88,7 +88,7 @@ export async function claimTasks(limit = 10) {
     `with expired as (
       update platform.tasks set state = 'uncertain', error_code = 'dispatch_interrupted',
         lease_token = null, lease_until = null, updated_at = now()
-        where state = 'running' and lease_until < now() and kind = 'runtime' and external_id is null
+        where state = 'running' and lease_until < now() and kind in ('runtime','message') and external_id is null
         returning id
     )
     insert into platform.task_history(task_id,state,detail)
@@ -99,7 +99,7 @@ export async function claimTasks(limit = 10) {
     `with candidates as (
       select id from platform.tasks where
         (state in ('queued','waiting_external') and run_at <= now()) or
-        (state = 'running' and lease_until < now() and (kind <> 'runtime' or external_id is not null))
+        (state = 'running' and lease_until < now() and (kind not in ('runtime','message') or external_id is not null))
       order by run_at,id for update skip locked limit $1
     )
     update platform.tasks t set state = 'running', lease_token = $2,
@@ -135,8 +135,10 @@ export async function reconcileTask({workspaceId,taskId,userId,externalId,confir
       [workspaceId,taskId]
     );
     if (!task) throw notFound('No such task');
-    if (task.state !== 'uncertain' || task.kind !== 'runtime') throw conflict('Only uncertain runtime tasks require reconciliation');
-    const state = externalId ? 'waiting_external' : 'cancelled';
+    if (task.state !== 'uncertain' || !['runtime', 'message'].includes(task.kind)) throw conflict('Only uncertain runtime or message tasks require reconciliation');
+    // A runtime job is polled to completion; a message has nothing to poll, so confirming
+    // that the relay did send it (with the provider's id) settles it as completed.
+    const state = task.kind === 'message' ? (externalId ? 'completed' : 'cancelled') : (externalId ? 'waiting_external' : 'cancelled');
     await db.q(
       `update platform.tasks set state=$2,external_id=coalesce($3,external_id),run_at=now(),
         error_code=null,updated_at=now() where id=$1`, [taskId,state,externalId ?? null]

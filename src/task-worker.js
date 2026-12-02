@@ -2,6 +2,7 @@ import { one, q, tx } from './db.js';
 import { claimTasks, settleTask } from './task-queue.js';
 import { runAgentRead } from './agent-tools.js';
 import { dispatchPhysical } from './physical.js';
+import { dispatchMessage } from './channels.js';
 import { dispatchRuntime, runtimeFor, runtimeCredential } from '../adapters/runtime-registry.js';
 
 async function validateSource(task) {
@@ -81,6 +82,12 @@ export async function workTasks({ limit = 10 } = {}) {
         await tx(db => settleTask(db, task, { state: 'completed', result }));
         continue;
       }
+      if (task.kind === 'message') {
+        // A throw below is an unknown outcome and is handled as uncertain, never retried.
+        const outcome = await dispatchMessage(task);
+        await tx(db => settleTask(db, task, outcome));
+        continue;
+      }
       if (task.kind === 'physical_action') {
         // Computed outside the transaction: the gateway call must not hold a connection open.
         const outcome = await dispatchPhysical(task);
@@ -96,7 +103,7 @@ export async function workTasks({ limit = 10 } = {}) {
       const result = await dispatchRuntime(task);
       await tx(db => settleTask(db, task, result));
     } catch {
-      const state = task.kind === 'runtime' && !task.external_id ? 'uncertain'
+      const state = ['runtime', 'message'].includes(task.kind) && !task.external_id ? 'uncertain'
         : task.attempts >= task.max_attempts ? 'failed' : 'queued';
       await tx(db => settleTask(db, task, {
         state, errorCode: state === 'uncertain' ? 'dispatch_outcome_unknown' : 'operation_failed',

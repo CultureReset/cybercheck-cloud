@@ -12,12 +12,16 @@ import { q, one, tx } from './db.js';
 import { badRequest, conflict, forbidden, notFound } from './errors.js';
 import { versionFor } from './catalog.js';
 import { dropWorkspaceData, countWorkspaceRows } from './appdata.js';
+import { assertEntitled } from './billing.js';
 import { hash, randomToken } from './tokens.js';
 import { record } from './audit.js';
 
 export async function install({ workspaceId, appId, userId, grants = [], surfaces = null, settings = {} }) {
   const target = await versionFor(appId);
   const declared = await declarationsFor(target.version_id);
+  // With entitlement enforcement on, anything not free needs the plan feature apps.paid.
+  const pricing = await one('select model from platform.app_pricing where app_version_id = $1', [target.version_id]);
+  if (pricing && pricing.model !== 'free') await assertEntitled(workspaceId, 'apps.paid');
 
   const requested = new Set(grants);
   const missing = declared.permissions

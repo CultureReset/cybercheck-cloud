@@ -33,6 +33,7 @@ import { router as devices, mcp } from './routes/devices.js';
 import { router as publicApi } from './routes/public.js';
 import { router as sync, pairing } from './routes/sync.js';
 import { router as executor } from './routes/executor.js';
+import { router as business } from './routes/business.js';
 
 export function createServer() {
   const app = express();
@@ -44,7 +45,8 @@ export function createServer() {
     res.on('finish', () => countRequest(req.method, res.statusCode));
     next();
   });
-  app.use(express.json({ limit: '1mb' }));
+  // The billing webhook is signed over the exact bytes received, so keep them.
+  app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.originalUrl === '/v1/billing/webhook') req.rawBody = buf; } }));
 
   app.use((req, res, next) => {
     const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
@@ -114,6 +116,7 @@ export function createServer() {
   app.use('/v1/sync', sync);
   app.use('/v1/pair', pairing);
   app.use('/v1/executor', executor);
+  app.use('/v1', business);
   app.all('/mcp', mcp);
   app.use('/v1/catalog', catalog);
   app.use('/v1/workspaces', workspace);
