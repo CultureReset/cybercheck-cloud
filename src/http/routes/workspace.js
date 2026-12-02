@@ -4,7 +4,7 @@ import { listSecrets, storeSecret, removeSecret } from '../../secrets.js';
 import { listFiles, putFile, getFile, sendFile } from '../../files.js';
 import { submitTask, inputHash, taskFor, approveTask, cancelTask, reconcileTask } from '../../task-queue.js';
 import { validateTask } from '../../task-validation.js';
-import { listRuntimes, runtimeFor } from '../../../adapters/runtime-registry.js';
+import { listRuntimes, runtimeFor, probeRuntime } from '../../../adapters/runtime-registry.js';
 import { notificationsFor, readNotification } from '../../notifications.js';
 import { Router } from 'express';
 import * as installs from '../../installs.js';
@@ -14,7 +14,7 @@ import * as oauth from '../../oauth.js';
 import { requireUser, requireWorkspaceRole } from '../auth.js';
 import { listDevices, registerDevice, revokeDevice } from '../../devices.js';
 import { q } from '../../db.js';
-import { complete, listModels } from '../../model-providers.js';
+import { complete, listModels, stream as streamModel } from '../../model-providers.js';
 import { config } from '../../config.js';
 import { usageSummary } from '../../usage.js';
 
@@ -148,7 +148,14 @@ router.get('/:workspaceId/models', admin, (req, res) => {
 });
 
 router.post('/:workspaceId/models/:modelId/complete', admin, async (req, res) => {
-  res.json(await complete({ workspaceId: req.workspace.id, id: req.params.modelId, prompt: req.body?.prompt }));
+  res.json(await complete({ workspaceId: req.workspace.id, id: req.params.modelId, prompt: req.body?.prompt, maxTokens: req.body?.maxTokens }));
+});
+
+router.post('/:workspaceId/models/:modelId/stream', admin, async (req, res) => {
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableFinished) controller.abort(); });
+  await streamModel({ workspaceId: req.workspace.id, id: req.params.modelId, prompt: req.body?.prompt,
+    maxTokens: req.body?.maxTokens, res, signal: controller.signal });
 });
 
 router.get('/:workspaceId/tasks', admin, async (req, res) => {
@@ -188,6 +195,10 @@ router.get('/:workspaceId/tasks/:taskId', admin, async (req, res) => {
 
 router.get('/:workspaceId/runtimes', admin, (req, res) => {
   res.json({ runtimes: listRuntimes(req.workspace.id) });
+});
+
+router.get('/:workspaceId/runtimes/:runtimeId/probe', admin, async (req, res) => {
+  res.json(await probeRuntime(runtimeFor(req.workspace.id, req.params.runtimeId)));
 });
 
 router.get('/:workspaceId/notifications', async (req, res) => {

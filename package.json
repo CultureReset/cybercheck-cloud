@@ -20,7 +20,9 @@
     "test:services": "node --test test/services.mjs",
     "test:launch": "node test/launch-browser.mjs",
     "test:http": "node --test test/http-boundaries.mjs",
-    "test:reliability": "node --test test/reliability.mjs"
+    "test:reliability": "node --test test/reliability.mjs",
+    "test:intelligence": "node --test test/intelligence.mjs",
+    "test:workforce": "node --test test/workforce.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

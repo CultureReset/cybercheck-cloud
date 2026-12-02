@@ -12,6 +12,8 @@ const runtimeSchema = z.object({
   companyId: z.string().uuid().optional(),
   agentId: z.string().uuid().optional(),
   label: z.string().max(100).optional(),
+  // Oldest acceptable service version, as dotted numbers. Checked by the probe.
+  minVersion: z.string().regex(/^\d+(\.\d+){0,2}$/).optional(),
 }).strict().superRefine((value, ctx) => {
   if (Boolean(value.apiKeyEnv) === Boolean(value.secretName)) ctx.addIssue({ code: 'custom', message: 'Choose one credential reference' });
   const url = new URL(value.baseUrl);
@@ -127,4 +129,50 @@ export async function dispatchRuntime(task) {
     return { state: 'uncertain', errorCode: 'external_task_deadline' };
   }
   return { state: 'waiting_external', delaySeconds: 5 };
+}
+
+const versionParts = value => String(value).replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map(part => Number.parseInt(part, 10) || 0);
+export function versionAtLeast(actual, minimum) {
+  const a = versionParts(actual), b = versionParts(minimum);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return true;
+}
+
+// Read-only readiness check for one binding: is the service reachable with this
+// credential, which version is it, and (Paperclip) does the bound agent exist in
+// the bound company. It creates nothing. Proving that a real request completes
+// still takes an approved task against the live service.
+export async function probeRuntime(runtime) {
+  const checks = [];
+  const step = async (name, fn) => {
+    try { checks.push({ name, ok: true, ...(await fn()) }); }
+    catch (error) { checks.push({ name, ok: false, code: error.code ?? 'failed', upstreamStatus: error.upstreamStatus ?? null }); return false; }
+    return true;
+  };
+  let version = null;
+  const healthPath = runtime.type === 'paperclip' ? '/api/health' : '/health';
+  const reachable = await step('health', async () => {
+    const body = await runtimeRequest(runtime, healthPath);
+    version = typeof body?.version === 'string' ? body.version.slice(0, 64) : null;
+    return { version };
+  });
+  if (reachable && runtime.minVersion) {
+    await step('version', async () => {
+      if (!version) throw Object.assign(new Error('unknown'), { code: 'version_not_reported' });
+      if (!versionAtLeast(version, runtime.minVersion)) throw Object.assign(new Error('old'), { code: 'version_too_old' });
+      return { minimum: runtime.minVersion };
+    });
+  }
+  if (reachable && runtime.type === 'paperclip') {
+    await step('agent', async () => {
+      const agent = await runtimeRequest(runtime, `/api/agents/${encodeURIComponent(runtime.agentId)}`);
+      if (agent.companyId !== runtime.companyId) throw Object.assign(new Error('scope'), { code: 'runtime_scope_mismatch' });
+      if (['terminated', 'paused'].includes(agent.status)) throw Object.assign(new Error('inactive'), { code: 'agent_' + agent.status });
+      return { agentStatus: typeof agent.status === 'string' ? agent.status : null,
+        adapterType: typeof agent.adapterType === 'string' ? agent.adapterType : null };
+    });
+  }
+  return { runtimeId: runtime.id, type: runtime.type, ready: checks.every(check => check.ok), checks };
 }
