@@ -16,6 +16,7 @@ import { listDevices, registerDevice, revokeDevice } from '../../devices.js';
 import { q } from '../../db.js';
 import { complete, listModels } from '../../model-providers.js';
 import { config } from '../../config.js';
+import { usageSummary } from '../../usage.js';
 
 export const router = Router({ mergeParams: true });
 
@@ -238,4 +239,8 @@ router.post('/:workspaceId/tasks/:taskId/reconcile', admin, async (req,res) => {
     workspaceId:req.workspace.id,userId:req.user.id,taskId:req.params.taskId,
     externalId:req.body?.externalId,confirmedNoRemoteJob:req.body?.confirmedNoRemoteJob === true,
   }));
+});
+
+router.get('/:workspaceId/usage', admin, async (req,res) => {
+  res.json(await usageSummary(req.workspace.id));
 });

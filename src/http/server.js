@@ -22,6 +22,7 @@ import { deliverPending } from '../events.js';
 import { PlatformError } from '../errors.js';
 import { SESSION_COOKIE } from './auth.js';
 import { config, ROOT } from '../config.js';
+import { countRequest, metricsAuthorized, renderMetrics } from '../metrics.js';
 
 import { router as auth } from './routes/auth.js';
 import { router as catalog } from './routes/catalog.js';
@@ -34,6 +35,10 @@ import { router as publicApi } from './routes/public.js';
 export function createServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.on('finish', () => countRequest(req.method, res.statusCode));
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
 
   app.use((req, res, next) => {
@@ -77,6 +82,26 @@ export function createServer() {
     } catch {
       res.status(503).json({ ok: false, version: config.version });
     }
+  });
+
+  // Readiness: the database answers and the migrations the code expects are applied.
+  app.get('/ready', async (_req, res) => {
+    try {
+      const [{ n }] = await q('select count(*)::int as n from public.schema_migrations');
+      res.json({ ok: true, migrations: n });
+    } catch {
+      res.status(503).json({ ok: false });
+    }
+  });
+
+  // Disabled (404) unless NEXTGENT_METRICS_TOKEN is set.
+  app.get('/metrics', async (req, res, next) => {
+    try {
+      const allowed = metricsAuthorized(req.get('authorization'));
+      if (allowed === null) return res.status(404).json({ error: { code: 'not_found', message: 'No such route' } });
+      if (!allowed) return res.status(401).json({ error: { code: 'unauthorized', message: 'Metrics token required' } });
+      res.set('content-type', 'text/plain; version=0.0.4').send(await renderMetrics());
+    } catch (e) { next(e); }
   });
 
   app.use('/v1/auth', auth);
