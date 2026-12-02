@@ -47,7 +47,7 @@ pass "migration history matches"
 sql "$DRILL_SOURCE_URL" "drop table platform.usage_events cascade" >/dev/null
 [[ "$(sql "$DRILL_SOURCE_URL" "select to_regclass('platform.usage_events') is null")" == t ]] || fail "simulated bad release did not apply"
 pass "simulated bad release damaged the source"
-sql "$DRILL_TARGET_URL" "drop schema platform cascade; drop schema if exists appdata cascade; drop table public.schema_migrations" >/dev/null
+sql "$DRILL_TARGET_URL" "drop schema platform cascade; drop schema if exists appdata cascade; drop schema if exists appdata_archive cascade; drop table public.schema_migrations" >/dev/null
 DATABASE_URL="$DRILL_TARGET_URL" bash "$here/restore.sh" "$work/good.dump" >/dev/null
 [[ "$(sql "$DRILL_TARGET_URL" "select count(*) from platform.usage_events where detail->>'marker' = '$marker'")" == 1 ]] || fail "rollback did not bring back the damaged table"
 pass "rollback to the pre-release backup recovered the damaged table"

@@ -6,6 +6,7 @@ import { requireUser } from '../auth.js';
 import { config } from '../../config.js';
 import { requireWorkspace } from '../../identity.js';
 import { forbidden } from '../../errors.js';
+import { requiresSignedReleases } from '../../release-signing.js';
 
 export const router = Router();
 
@@ -62,13 +63,16 @@ router.get('/stores', requireUser, async (req, res, next) => {
 router.post('/publish', requireUser, async (req, res, next) => {
   try {
     const publishers = config.publisherEmails;
-    if (process.env.NODE_ENV === 'production' || (publishers.length && !publishers.includes(req.user.email))) {
+    // With signing required, the signature is the authorisation to publish in
+    // production: only a holder of a registered publisher key can produce one.
+    if ((process.env.NODE_ENV === 'production' && !requiresSignedReleases()) || (publishers.length && !publishers.includes(req.user.email))) {
       throw forbidden('This account cannot publish to the platform catalog');
     }
     const result = await catalog.publish({
       manifest: req.body?.manifest ?? req.body,
       storeSlug: req.body?.store ?? config.defaultStore.slug,
       channel: req.body?.channel ?? 'stable',
+      signature: req.body?.signature ?? null,
     });
     res.status(201).json(result);
   } catch (e) { next(e); }

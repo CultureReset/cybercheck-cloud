@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "__PUBLISHER__.__SLUG__",
+  "name": "__NAME__",
+  "summary": "A headless service app: answers a capability and reacts to an event.",
+  "version": "0.1.0",
+  "publisher": "__PUBLISHER__",
+  "icon": "⚙",
+  "requires": { "platform": "__PLATFORM_RANGE__" },
+
+  "runtime": { "type": "service", "health_path": "/health" },
+
+  "permissions": [
+    { "id": "events.subscribe", "reason": "React when another app announces something happened." }
+  ],
+
+  "capabilities": {
+    "provides": [
+      { "id": "__NAMESPACE__.echo", "summary": "Return what was sent, and keep a record.", "path": "/capabilities/echo" }
+    ]
+  },
+
+  "events": {
+    "subscribes": [
+      { "event": "__NAMESPACE__.ping", "path": "/events/ping" }
+    ]
+  },
+
+  "data": {
+    "namespace": "__NAMESPACE__",
+    "delete_on_uninstall": false,
+    "tables": {
+      "log": {
+        "columns": {
+          "kind": { "type": "text", "required": true },
+          "body": { "type": "text" }
+        }
+      }
+    }
+  },
+
+  "pricing": { "model": "free" }
+}

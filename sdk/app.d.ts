@@ -4,6 +4,9 @@ export interface Task {
   state: 'awaiting_approval' | 'queued' | 'running' | 'waiting_external' | 'completed' | 'failed' | 'cancelled' | 'uncertain';
   kind: 'notification' | 'agent_read' | 'runtime';
   run_at: string;
+  attempts?: number;
+  error_code?: string | null;
+  result?: unknown;
 }
 export interface FileMetadata { id: string; name: string; sha256: string; created_at: string; size_bytes?: number }
 export interface Row { id: string; created_at: string; updated_at: string; [key: string]: unknown }
@@ -34,6 +37,7 @@ export interface Client {
   emit(event: string, payload?: Record<string,unknown>): Promise<{queued: string; event: string}>;
   call(capability: string, payload?: Record<string,unknown>): Promise<unknown>;
   scheduleNotification(input: {title: string; body: string; runAt: string; idempotencyKey: string}): Promise<{task: Task}>;
+  getTask(id: string): Promise<Task>;
   cancelTask(id: string): Promise<{cancelled: string}>;
   resize(height?: number): void;
   close(): void;

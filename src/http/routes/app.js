@@ -192,6 +192,18 @@ router.post('/tasks', requireScope('tasks.schedule', 'notifications.create'), as
   res.status(202).json({ task });
 });
 
+// An app can read only the tasks it scheduled itself.
+router.get('/tasks/:taskId', requireScope('tasks.schedule'), async (req, res) => {
+  if (!/^[a-f0-9-]{36}$/i.test(req.params.taskId)) throw notFound('No such task');
+  const task = await one(
+    `select id, kind, state, run_at, attempts, error_code, result, created_at, updated_at from platform.tasks
+      where id = $1 and workspace_id = $2 and installation_id = $3`,
+    [req.params.taskId, req.app_ctx.workspaceId, req.app_ctx.installationId]
+  );
+  if (!task) throw notFound('No such task');
+  res.json({ task });
+});
+
 router.post('/tasks/:taskId/cancel', requireScope('tasks.schedule'), async (req, res) => {
   res.json(await cancelTask({
     workspaceId: req.app_ctx.workspaceId, installationId: req.app_ctx.installationId,

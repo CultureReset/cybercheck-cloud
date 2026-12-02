@@ -6,7 +6,7 @@
 // to the workspace the caller's token was minted for.
 
 import { createHash } from 'node:crypto';
-import { q, one } from './db.js';
+import { q, one, tx } from './db.js';
 import { badRequest, notFound, forbidden } from './errors.js';
 
 const TYPES = {
@@ -46,11 +46,12 @@ export async function provisionTables({ appRowId, namespace, tables }, db) {
   for (const [logical, def] of Object.entries(tables)) {
     const physical = physicalName(namespace, logical);
     const provisioned = await db.one(
-      'select app_row_id, columns, public_access from platform.provisioned_tables where namespace = $1 and logical_name = $2',
+      'select app_row_id, columns, retired_columns, public_access from platform.provisioned_tables where namespace = $1 and logical_name = $2',
       [namespace, logical]
     );
     if (provisioned && provisioned.app_row_id !== appRowId) throw badRequest('Table namespace is already owned');
     const columns = {};
+    const retired = { ...(provisioned?.retired_columns ?? {}) };
     const parts = [
       'id uuid primary key default gen_random_uuid()',
       'workspace_id uuid not null references platform.workspaces (id) on delete cascade',
@@ -77,9 +78,23 @@ export async function provisionTables({ appRowId, namespace, tables }, db) {
     if (provisioned) {
       for (const [column, old] of Object.entries(provisioned.columns)) {
         const current = columns[column];
-        if (!current || current.type !== old.type || Boolean(current.required) !== Boolean(old.required)) {
+        if (!current) {
+          // Omitting a column retires it. The data stays and a pinned older
+          // version can still use it; a NOT NULL column stops blocking inserts.
+          retired[column] = old;
+          if (old.required) await db.q(`alter table appdata."${physical}" alter column "${column}" drop not null`);
+          continue;
+        }
+        if (current.type !== old.type || Boolean(current.required) !== Boolean(old.required)) {
           throw badRequest(`Existing column "${column}" must retain its type and required setting`);
         }
+      }
+      for (const [column, spec] of Object.entries(columns)) {
+        if (!Object.hasOwn(retired, column)) continue;
+        if (retired[column].type !== spec.type) throw badRequest(`Retired column "${column}" can only return with its original type`);
+        if (spec.required) throw badRequest('A retired column can only return as optional');
+        delete retired[column];
+        provisioned.columns[column] = spec;   // already physical; skip the add below
       }
       if (provisioned.public_access !== (def.public ?? 'none')) {
         throw badRequest('An existing table must retain its public access setting');
@@ -102,11 +117,12 @@ export async function provisionTables({ appRowId, namespace, tables }, db) {
 
     await db.q(
       `insert into platform.provisioned_tables
-         (app_row_id, namespace, logical_name, physical_name, columns, public_access)
-       values ($1, $2, $3, $4, $5, $6)
+         (app_row_id, namespace, logical_name, physical_name, columns, public_access, retired_columns)
+       values ($1, $2, $3, $4, $5, $6, $7)
        on conflict (namespace, logical_name)
-         do update set columns = excluded.columns, public_access = excluded.public_access`,
-      [appRowId, namespace, logical, physical, JSON.stringify(columns), def.public ?? 'none']
+         do update set columns = excluded.columns, public_access = excluded.public_access,
+                       retired_columns = excluded.retired_columns`,
+      [appRowId, namespace, logical, physical, JSON.stringify(columns), def.public ?? 'none', JSON.stringify(retired)]
     );
   }
 }
@@ -126,6 +142,8 @@ async function resolve(namespace, logical, { anonymous = false, action = 'read' 
     [namespace, logical]
   );
   if (!row) throw notFound(`no such table: ${logical}`);
+  // A retired column is still readable by a pinned version that declares it.
+  row.columns = { ...row.retired_columns, ...row.columns };
 
   // A public surface runs for whoever loads the page. It gets exactly what the
   // manifest said a stranger may do, which is nothing unless stated.
@@ -242,4 +260,49 @@ export async function countWorkspaceRows({ namespace, workspaceId }, db = { q, o
 function serialise(value, type) {
   if (type === 'json' && value !== null && typeof value === 'object') return JSON.stringify(value);
   return value;
+}
+
+// Destructive migration: permanently removes a retired column. Operator-run
+// (bin/app-columns.mjs); no HTTP route reaches this. Preconditions:
+//   - the column is retired (a published version omitted it),
+//   - no installed workspace is still pinned to a version that declares it,
+//   - the caller passes the exact confirmation string.
+// The column's values are copied to appdata_archive first, in the same transaction.
+export const dropConfirmation = (namespace, table, column) => `drop ${namespace}.${table}.${column}`;
+
+export async function dropRetiredColumn({ namespace, table, column, confirm, operator = 'operator' }) {
+  identifier(namespace, 'namespace'); identifier(table, 'table name'); identifier(column, 'column');
+  if (confirm !== dropConfirmation(namespace, table, column)) {
+    throw badRequest(`Confirmation must be exactly: ${dropConfirmation(namespace, table, column)}`);
+  }
+  return tx(async db => {
+    const meta = await db.one(
+      'select * from platform.provisioned_tables where namespace = $1 and logical_name = $2 for update', [namespace, table]);
+    if (!meta) throw notFound(`no such table: ${table}`);
+    if (!Object.hasOwn(meta.retired_columns ?? {}, column)) {
+      throw badRequest('Only a retired column can be dropped; publish a version that omits it first');
+    }
+    const pinned = await db.one(
+      `select count(*)::int as n from platform.installations i
+         join platform.apps a on a.id = i.app_row_id
+        where a.data_namespace = $1 and i.status <> 'uninstalled'
+          and i.pinned_manifest -> 'data' -> 'tables' -> $2 -> 'columns' ? $3`, [namespace, table, column]);
+    if (pinned.n > 0) {
+      throw badRequest(`${pinned.n} installation(s) still run a version that declares this column; upgrade or remove them first`);
+    }
+    const archive = 'a_' + createHash('sha256').update(`${meta.physical_name}.${column}.${Date.now()}`).digest('hex').slice(0, 24);
+    await db.q('create schema if not exists appdata_archive');
+    await db.q(`create table appdata_archive."${archive}" as
+                  select id, workspace_id, "${column}" as value, now() as archived_at from appdata."${meta.physical_name}"`);
+    const [{ n }] = await db.q(`select count(*)::bigint as n from appdata_archive."${archive}"`);
+    await db.q(`alter table appdata."${meta.physical_name}" drop column "${column}"`);
+    const retired = { ...meta.retired_columns };
+    delete retired[column];
+    await db.q('update platform.provisioned_tables set retired_columns = $3 where namespace = $1 and logical_name = $2',
+      [namespace, table, JSON.stringify(retired)]);
+    await db.q(
+      `insert into platform.destructive_migrations(namespace,logical_name,column_name,archive_table,rows_archived,confirmed_by)
+       values ($1,$2,$3,$4,$5,$6)`, [namespace, table, column, archive, n, operator]);
+    return { dropped: `${namespace}.${table}.${column}`, archiveTable: `appdata_archive.${archive}`, rowsArchived: Number(n) };
+  });
 }

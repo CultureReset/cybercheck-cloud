@@ -89,6 +89,8 @@ class Client {
     return this.#request('POST', '/v1/app/tasks', { input: { title, body }, runAt, idempotencyKey });
   }
 
+  getTask(id) { return this.#request('GET', `/v1/app/tasks/${encodeURIComponent(id)}`).then(r => r.task); }
+
   cancelTask(id) { return this.#request('POST', `/v1/app/tasks/${encodeURIComponent(id)}/cancel`); }
 
   // Call a capability by name. Which app answers is the owner's business.

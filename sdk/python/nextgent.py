@@ -46,3 +46,53 @@ class Client:
 
     def notifications(self):
         return self.request("/v1/workspaces/" + self.workspace_id + "/notifications")["notifications"]
+
+    # -- workspace API coverage added with the extension lifecycle work ----------
+
+    def _ws(self, path=""):
+        return "/v1/workspaces/" + self.workspace_id + path
+
+    def get_task(self, task_id):
+        return self.request(self._ws("/tasks/" + task_id))
+
+    def approve_task(self, task_id, input_hash):
+        return self.request(self._ws("/tasks/" + task_id + "/approve"), "POST", {"inputHash": input_hash})
+
+    def cancel_task(self, task_id):
+        return self.request(self._ws("/tasks/" + task_id + "/cancel"), "POST", {})
+
+    def reconcile_task(self, task_id, external_id=None, confirmed_no_remote_job=False):
+        body = {"confirmedNoRemoteJob": confirmed_no_remote_job}
+        if external_id is not None:
+            body["externalId"] = external_id
+        return self.request(self._ws("/tasks/" + task_id + "/reconcile"), "POST", body)
+
+    def files(self):
+        return self.request(self._ws("/files"))["files"]
+
+    def put_file(self, name, content):
+        import base64
+        return self.request(self._ws("/files"), "POST", {
+            "name": name, "base64": base64.b64encode(content).decode("ascii")})["file"]
+
+    def models(self):
+        return self.request(self._ws("/models"))["models"]
+
+    def complete(self, model_id, prompt, max_tokens=None):
+        body = {"prompt": prompt}
+        if max_tokens is not None:
+            body["maxTokens"] = max_tokens
+        return self.request(self._ws("/models/" + model_id + "/complete"), "POST", body)
+
+    def usage(self):
+        return self.request(self._ws("/usage"))
+
+    def runtimes(self):
+        return self.request(self._ws("/runtimes"))["runtimes"]
+
+    def probe_runtime(self, runtime_id):
+        return self.request(self._ws("/runtimes/" + runtime_id + "/probe"))
+
+    def read_connector(self, connector_id, capability, arguments=None):
+        return self.request(self._ws("/connectors/" + connector_id + "/read"), "POST",
+                            {"capability": capability, "arguments": arguments or {}})

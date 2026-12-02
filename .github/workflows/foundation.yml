@@ -37,6 +37,7 @@ jobs:
       - run: npm run test:reliability
       - run: npm run test:intelligence
       - run: npm run test:workforce
+      - run: npm run test:lifecycle
   clean-install:
     runs-on: ubuntu-latest
     timeout-minutes: 15

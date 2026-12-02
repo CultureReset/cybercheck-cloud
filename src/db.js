@@ -89,6 +89,7 @@ export async function close() {
 export async function reset() {
   await ready().query('drop schema if exists platform cascade');
   await ready().query('drop schema if exists appdata cascade');
+  await ready().query('drop schema if exists appdata_archive cascade');
   await ready().query('drop table if exists public.schema_migrations');
   await migrate();
 }

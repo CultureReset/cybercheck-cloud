@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__NAME__ inbox</title>
+<style>
+  body { font: 15px/1.55 system-ui, sans-serif; margin: 0; padding: 18px; color-scheme: light dark; }
+  article { padding: 10px 0; border-bottom: 1px solid #8883; }
+  article.handled { opacity: .5; }
+  button { border: 1px solid #8886; background: none; color: inherit; border-radius: 8px; padding: 4px 10px; }
+</style>
+<h2>Submissions</h2>
+<div id="list"></div>
+<script type="module">
+  const platform = new URLSearchParams(location.search).get('cc_platform');
+  const { connect } = await import(`${platform}/sdk/app.js`);
+  const cc = await connect();
+  const table = cc.table('submissions');
+  const list = document.getElementById('list');
+  async function draw() {
+    const rows = await table.list();
+    list.replaceChildren(...rows.map(row => {
+      const item = document.createElement('article');
+      item.className = row.handled ? 'handled' : '';
+      const who = document.createElement('strong'); who.textContent = row.name;
+      const text = document.createElement('p'); text.textContent = row.message;   // textContent: submissions are strangers' input
+      const done = document.createElement('button'); done.textContent = row.handled ? 'Reopen' : 'Mark handled';
+      done.onclick = async () => { await table.update(row.id, { handled: !row.handled }); draw(); };
+      item.append(who, text, done);
+      return item;
+    }));
+    cc.resize();
+  }
+  draw();
+</script>
