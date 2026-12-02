@@ -10,6 +10,8 @@ if [[ -f deployment/.local.env || -f deployment/.service.env ]]; then
   exit 1
 fi
 umask 077
+# A CI cleanup must never target an operator's installed Compose project.
+export COMPOSE_PROJECT_NAME="nextgent-launch-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 printf 'NEXTGENT_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" > deployment/.service.env
 compose=(docker compose --env-file deployment/.local.env -f deployment/local.compose.yaml)
 trap '"${compose[@]}" down --volumes >/dev/null 2>&1 || true; rm -f deployment/.local.env deployment/.service.env "$LAUNCH_STATE_FILE"' EXIT

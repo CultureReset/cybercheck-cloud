@@ -73,7 +73,7 @@ Publish before installing using the existing `cc publish` command or operator to
 
 `deployment/backup.sh` creates a custom-format pg_dump archive and checks that pg_restore can list it. `deployment/restore.sh` accepts an empty recovery database and restores in one transaction. Both need PostgreSQL client utilities. Store the encryption master key separately and verify it during recovery.
 
-The scripts passed shell syntax checks. This environment has PostgreSQL server binaries but lacks pg_dump, pg_restore, Docker and the physical Ghost computer. A backup/restore drill and clean Compose/Ghost installation remain unverified.
+GitHub Actions run 46893676318 passed a clean Compose installation, browser journeys for all three reference applications, restart recovery, pg_dump/pg_restore into an empty database, refusal to overwrite a populated database, and decryption of a restored credential. This proves disposable-runner recovery; installation and recovery on the physical Ghost computer remain unverified.
 
 ## Foundation work on this branch (fixture-verified)
 
@@ -96,11 +96,11 @@ The earlier suites (`npm test`, `test:foundation`, `test:tasks`, `test:services`
 
 ## Still requires live verification or an owner decision
 
-Nothing in this list has been tested against the real system. The deployed machine, NODE, GCR, Paperclip, Hermes, Onyx, Android and Ghost were not touched.
+These integration paths remain unverified against the real system. Earlier read-only GCR public smoke checks passed 15 checks with two privileged checks skipped; those checks do not prove the new NODE/GCR integration. The physical machine and its configuration have not been changed. See [Ghost connectivity](ghost-connectivity.md) for the prepared authenticated discovery route.
 
 | Area | What is not verified |
 | --- | --- |
-| Production reliability | The application process connects as the database owner and does not switch to `nextgent_tenant` or set `nextgent.workspace_id` per request. The RLS policies are tested with `set local role`, so today they protect restricted connections only, not the running API. Moving the API onto that role is a design change that needs its own acceptance. Cloudflare ingress, real `/metrics` scraping and alerting, a clean Compose or Ghost install, and a restore drill on the real PostgreSQL deployment. |
+| Production reliability | The application process connects as the database owner and does not switch to `nextgent_tenant` or set `nextgent.workspace_id` per request. The RLS policies are tested with `set local role`, so today they protect restricted connections only, not the running API. Moving the API onto that role is a design change that needs its own acceptance. Cloudflare ingress, real `/metrics` scraping and alerting, a clean Ghost hardware install, and a restore drill on the real PostgreSQL deployment. The clean Compose installation and disposable recovery drill passed in CI. |
 | Intelligence | Real llama.cpp and cloud providers, selected models and credentials. Streaming was tested against a stand-in that follows the OpenAI streaming format. |
 | Workforce | Real Paperclip and Hermes bindings, credentials, scoped tools and a real request through an agent. The probe's health paths and version fields are this repo's assumptions about the upstream services and need confirming against installed versions. |
 | Physical execution | A real paired Android device and Ghost, the real executor client that holds the private key, the real approval gateway (its request and response shape here is an assumption of this repo), and real post-action evidence. |

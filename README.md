@@ -1,3 +1,5 @@
+See [verified launch status](docs/launch-readiness.md) and [existing Ghost connection](docs/ghost-connectivity.md).
+
 See [integration status and configuration](docs/integration-status.md) for durable tasks, runtime adapters, account links, encrypted credentials, connectors and storage.
 
 # NEXT GENT foundation development branch
