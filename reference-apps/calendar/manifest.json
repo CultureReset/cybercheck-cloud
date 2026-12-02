@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "nextgent.calendar",
+  "name": "Smart Calendar",
+  "summary": "Create events and look up shared workspace contacts.",
+  "version": "1.0.0",
+  "publisher": "nextgent",
+  "requires": {
+    "platform": "^1"
+  },
+  "runtime": {
+    "type": "hosted"
+  },
+  "surfaces": [
+    {
+      "id": "dashboard",
+      "kind": "dashboard",
+      "path": "/",
+      "title": "Smart Calendar"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "contacts.read",
+      "reason": "Show a workspace contact directory alongside events."
+    },
+    {
+      "id": "events.emit",
+      "reason": "Announce that a new calendar event was recorded."
+    }
+  ],
+  "capabilities": {
+    "provides": [
+      {
+        "id": "calendar.list",
+        "summary": "List calendar events in this workspace",
+        "agent_read": {
+          "source": "app_table",
+          "table": "events"
+        }
+      }
+    ]
+  },
+  "data": {
+    "namespace": "nextgent_calendar",
+    "tables": {
+      "events": {
+        "columns": {
+          "title": {
+            "type": "text",
+            "required": true,
+            "max_length": 150
+          },
+          "starts_at": {
+            "type": "timestamp",
+            "required": true
+          }
+        }
+      }
+    }
+  },
+  "events": {
+    "emits": [
+      "calendar.event_created"
+    ]
+  }
+}

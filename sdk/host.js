@@ -20,6 +20,7 @@ export function mountSurface(container, options) {
   const frame = document.createElement('iframe');
   let expectedOrigin = null;
   let settled = false;
+  let destroyed = false;
 
   const fail = reason => {
     if (settled) return;
@@ -32,7 +33,12 @@ export function mountSurface(container, options) {
 
   Promise.resolve(handoff())
     .then(result => {
+      if (destroyed || settled) return;
       expectedOrigin = result.origin;
+      if (expectedOrigin === location.origin || new URL(result.url).origin !== expectedOrigin) {
+        fail('did not supply a separate application origin');
+        return;
+      }
       frame.src = result.url;
       frame.title = result.surface?.title ?? title;
       frame.loading = 'lazy';
@@ -69,6 +75,7 @@ export function mountSurface(container, options) {
 
   return {
     destroy() {
+      destroyed = true;
       clearTimeout(timer);
       window.removeEventListener('message', onMessage);
       container.replaceChildren();

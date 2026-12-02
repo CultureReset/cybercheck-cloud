@@ -4,18 +4,27 @@
   "description": "A standalone, modular app store. One login, many apps.",
   "type": "module",
   "license": "UNLICENSED",
-  "bin": { "cc": "bin/cc.mjs" },
+  "bin": {
+    "cc": "bin/cc.mjs"
+  },
   "scripts": {
     "start": "node src/http/server.js",
     "test": "node test/run.mjs",
     "migrate": "node bin/migrate.mjs",
-    "sync:contract": "node bin/sync-contract.mjs"
+    "sync:contract": "node bin/sync-contract.mjs",
+    "test:foundation": "node --test test/foundation.mjs",
+    "references": "node reference-apps/serve.mjs",
+    "publish:references": "node reference-apps/publish.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "express": "^5.2.1",
-    "pg": "^8.23.0"
+    "pg": "^8.23.0",
+    "zod": "4.4.3"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

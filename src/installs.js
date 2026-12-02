@@ -36,6 +36,8 @@ export async function install({ workspaceId, appId, userId, grants = [], surface
   const clientSecret = target.manifest.runtime.type === 'service' ? randomToken() : null;
 
   const installation = await tx(async db => {
+    await lockWorkspace(db, workspaceId);
+    await requireDependencies(db, workspaceId, target.manifest);
     const live = await db.one(
       `select id, status from platform.installations
         where workspace_id = $1 and app_row_id = $2 and status <> 'uninstalled'`,
@@ -82,31 +84,31 @@ export async function install({ workspaceId, appId, userId, grants = [], surface
 }
 
 export async function uninstall({ workspaceId, installationId, userId, deleteData = false }) {
-  const installation = await requireInstallation(workspaceId, installationId);
-  const manifest = installation.pinned_manifest;
-  const namespace = manifest.data?.namespace ?? null;
-
-  // The manifest's own answer wins unless the owner explicitly overrides it,
-  // and either way the choice is recorded.
-  const shouldDelete = deleteData || manifest.data?.delete_on_uninstall === true;
-  let deletedRows = 0;
-  if (namespace && shouldDelete) {
-    deletedRows = await dropWorkspaceData({ namespace, workspaceId });
-  }
-
-  await q(
-    `update platform.installations
-        set status = 'uninstalled', enabled = false, uninstalled_at = now()
-      where id = $1`,
-    [installationId]
-  );
-  await q(
-    `update platform.installation_permissions set revoked_at = now()
-      where installation_id = $1 and revoked_at is null`,
-    [installationId]
-  );
-
-  const retained = namespace && !shouldDelete ? await countWorkspaceRows({ namespace, workspaceId }) : 0;
+  const { manifest, retained, deletedRows } = await tx(async db => {
+    await lockWorkspace(db, workspaceId);
+    const installation = await lockInstallation(db, workspaceId, installationId);
+    const manifest = installation.pinned_manifest;
+    const dependents = await db.q(
+      `select a.app_id from platform.installations i join platform.apps a on a.id = i.app_row_id
+        where i.workspace_id = $1 and i.status = 'installed'
+          and (i.pinned_manifest->'requires'->'apps') ? $2`,
+      [workspaceId, manifest.id]
+    );
+    if (dependents.length) throw conflict('Installed applications depend on this application');
+    await db.q(
+      `update platform.installations
+          set status = 'uninstalled', enabled = false, uninstalled_at = now()
+        where id = $1`, [installationId]
+    );
+    await db.q(
+      `update platform.installation_permissions set revoked_at = now()
+        where installation_id = $1 and revoked_at is null`, [installationId]
+    );
+    const namespace = manifest.data?.namespace;
+    const deletedRows = namespace && deleteData ? await dropWorkspaceData({ namespace, workspaceId }, db) : 0;
+    const retained = namespace && !deleteData ? await countWorkspaceRows({ namespace, workspaceId }, db) : 0;
+    return { manifest, retained, deletedRows };
+  });
 
   await record({ workspaceId, installationId, userId, action: 'app.uninstalled',
                  detail: { appId: manifest.id, deletedRows, retainedRows: retained } });
@@ -196,6 +198,9 @@ export async function update({ workspaceId, installationId, userId, grants = [] 
       where installation_id = $1 and revoked_at is null`, [installationId]
   )).map(r => r.permission_id));
 
+  if (grants.some(permission => !declared.permissions.some(item => item.permission_id === permission))) {
+    throw badRequest('Cannot grant a permission this version did not request');
+  }
   const newlyRequired = declared.permissions
     .filter(p => !p.optional && !held.has(p.permission_id) && !grants.includes(p.permission_id))
     .map(p => p.permission_id);
@@ -204,6 +209,16 @@ export async function update({ workspaceId, installationId, userId, grants = [] 
   }
 
   await tx(async db => {
+    await lockWorkspace(db, workspaceId);
+    const current = await lockInstallation(db, workspaceId, installationId);
+    if (current.app_version_id !== installation.app_version_id) throw conflict('Installation changed during upgrade');
+    await requireDependencies(db, workspaceId, target.manifest);
+    await db.q(
+      `update platform.installation_permissions set revoked_at = now()
+        where installation_id = $1 and revoked_at is null
+          and not (permission_id::text = any($2::text[]))`,
+      [installationId, declared.permissions.map(item => item.permission_id)]
+    );
     await db.q(
       `update platform.installations set app_version_id = $2, pinned_manifest = $3 where id = $1`,
       [installationId, target.version_id, JSON.stringify(target.manifest)]
@@ -312,4 +327,32 @@ async function declarationsFor(versionId) {
       [versionId]),
   ]);
   return { permissions, surfaces };
+}
+
+
+async function lockWorkspace(db, workspaceId) {
+  await db.one('select id from platform.workspaces where id = $1 for update', [workspaceId]);
+}
+
+async function lockInstallation(db, workspaceId, installationId) {
+  const row = await db.one(
+    `select * from platform.installations
+      where id = $1 and workspace_id = $2 and status = 'installed' for update`,
+    [installationId, workspaceId]
+  );
+  if (!row) throw notFound('No such installation');
+  return row;
+}
+
+async function requireDependencies(db, workspaceId, manifest) {
+  const dependencies = manifest.requires?.apps ?? [];
+  if (!dependencies.length) return;
+  const rows = await db.q(
+    `select a.app_id from platform.installations i join platform.apps a on a.id = i.app_row_id
+      where i.workspace_id = $1 and i.status = 'installed' and a.app_id::text = any($2::text[])`,
+    [workspaceId, dependencies]
+  );
+  const installed = new Set(rows.map(row => row.app_id));
+  const missing = dependencies.filter(id => !installed.has(id));
+  if (missing.length) throw badRequest('Install application dependencies first', missing);
 }

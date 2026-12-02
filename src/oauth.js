@@ -48,7 +48,10 @@ export async function handoff({ workspaceId, installationId, surfaceId, userId, 
   const origin = originOf(base);
   if (!origin) throw badRequest('This app has no hosted runtime to open');
 
+  const requirement = manifest.surfaces?.find(item => item.id === surfaceId)?.requires_permission;
   const scope = await liveScope(installationId);
+  if (requirement && !scope.includes(requirement)) throw forbidden('This surface needs an additional permission');
+  const url = frameUrl(base, surface.path, { code: null, installationId, surfaceId, platformOrigin });
   const code = randomToken(24);
 
   await q(
@@ -59,10 +62,10 @@ export async function handoff({ workspaceId, installationId, surfaceId, userId, 
      String(config.handoffCodeTtlSeconds)]
   );
 
-  const url = frameUrl(base, surface.path, { code, installationId, surfaceId, platformOrigin });
-
+  const frame = new URL(url);
+  frame.searchParams.set('cc_code', code);
   return {
-    url,
+    url: frame.href,
     origin,
     surface: { id: surface.surface_id, kind: surface.kind, displayMode: surface.display_mode, title: surface.title },
     expiresIn: config.handoffCodeTtlSeconds,
@@ -104,8 +107,12 @@ export async function publicHandoff({ workspaceSlug, installationId, surfaceId, 
 }
 
 function frameUrl(base, path, { code, installationId, surfaceId, platformOrigin }) {
+  const origin = new URL(base).origin;
   const url = new URL(path, base);
-  url.searchParams.set('cc_code', code);
+  if (url.origin !== origin || [config.platformUrl, ...config.dashboardOrigins].some(host => new URL(host).origin === origin)) {
+    throw badRequest('The app must stay on an origin separate from the host');
+  }
+  if (code) url.searchParams.set('cc_code', code);
   url.searchParams.set('cc_installation', installationId);
   url.searchParams.set('cc_surface', surfaceId);
   // The app loads the SDK from here, so it has to be told where "here" is.

@@ -12,7 +12,7 @@ import * as capabilities from '../../capabilities.js';
 import * as identity from '../../identity.js';
 import { one } from '../../db.js';
 import { requireApp, requireScope } from '../auth.js';
-import { badRequest } from '../../errors.js';
+import { badRequest, notFound } from '../../errors.js';
 
 export const router = Router();
 
@@ -72,12 +72,16 @@ router.get('/members', requireScope('workspace.members.read'), async (req, res, 
 // -- the app's own tables ---------------------------------------------------
 // No permission gate. These rows exist because this app declared them.
 
-const own = (req, table) => ({
-  namespace: req.app_ctx.namespace,
-  table,
-  workspaceId: req.app_ctx.workspaceId,
-  anonymous: req.app_ctx.anonymous,
-});
+function own(req, table) {
+  if (!Object.hasOwn(req.app_ctx.tables, table)) throw notFound('No such table for the installed version');
+  return {
+    namespace: req.app_ctx.namespace,
+    table,
+    workspaceId: req.app_ctx.workspaceId,
+    anonymous: req.app_ctx.anonymous,
+    declaredColumns: Object.keys(req.app_ctx.tables[table].columns),
+  };
+}
 
 router.get('/data/:table', async (req, res, next) => {
   try {

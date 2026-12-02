@@ -1,0 +1,33 @@
+name: Foundation acceptance
+on:
+  pull_request:
+  push:
+    branches: [main, claude/modular-web-app-store-32zh3e]
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-bookworm
+        env:
+          POSTGRES_USER: nextgent
+          POSTGRES_PASSWORD: foundation-ci
+          POSTGRES_DB: foundation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nextgent -d foundation_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://nextgent:foundation-ci@127.0.0.1:5432/foundation_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:foundation

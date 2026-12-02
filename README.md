@@ -1,3 +1,7 @@
+# NEXT GENT foundation development branch
+
+See [install and acceptance](docs/foundation.md) for the PostgreSQL platform, NODE development launcher, reference apps, model adapter and scoped MCP agent connector. See [repository integration decisions](docs/repository-audit.md) for current ownership and remaining work.
+
 > **Status: an earlier attempt, not part of Ghost.** A standalone "modular app
 > store" (an app is a manifest and a URL, one login, many apps) with its own
 > Postgres schema and `cc` command-line tool. It is not deployed. The Store that

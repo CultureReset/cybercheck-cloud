@@ -14,7 +14,7 @@
 
 import path from 'node:path';
 import express from 'express';
-import { connect } from '../db.js';
+import { connect, q } from '../db.js';
 import { ensureStore } from '../catalog.js';
 import { signingKey } from '../tokens.js';
 import { deliverPending } from '../events.js';
@@ -26,6 +26,7 @@ import { router as catalog } from './routes/catalog.js';
 import { router as workspace } from './routes/workspace.js';
 import { router as oauth } from './routes/oauth.js';
 import { router as appApi } from './routes/app.js';
+import { router as devices, mcp } from './routes/devices.js';
 import { router as publicApi } from './routes/public.js';
 
 export function createServer() {
@@ -52,14 +53,29 @@ export function createServer() {
     next();
   });
 
-  app.get('/health', (req, res) => res.json({ ok: true, version: config.version }));
+  app.get('/health', async (_req, res) => {
+    try {
+      await q('select 1');
+      res.json({ ok: true, version: config.version });
+    } catch {
+      res.status(503).json({ ok: false, version: config.version });
+    }
+  });
 
   app.use('/v1/auth', auth);
+  app.use('/v1/devices', devices);
+  app.all('/mcp', mcp);
   app.use('/v1/catalog', catalog);
   app.use('/v1/workspaces', workspace);
   app.use('/v1/oauth', oauth);
   app.use('/v1/app', appApi);
   app.use('/public', publicApi);
+  app.use('/node', express.static(path.join(ROOT, 'shell'), {
+    setHeaders: res => {
+      res.set('referrer-policy', 'no-referrer');
+      res.set('x-content-type-options', 'nosniff');
+    },
+  }));
 
   // The SDK, served by the platform and versioned with it. Apps load app.js;
   // whatever dashboard is embedding the store loads host.js. Both come from
@@ -86,13 +102,13 @@ export function createServer() {
   return app;
 }
 
-export async function start({ port = config.port } = {}) {
+export async function start({ port = config.port, host = config.host } = {}) {
   await connect();
   await signingKey();
   await ensureStore({ ...config.defaultStore, kind: 'local' });
 
   const app = createServer();
-  const server = app.listen(port, () => console.log(`platform listening on ${config.platformUrl}`));
+  const server = app.listen(port, host, () => console.log(`platform listening on ${config.platformUrl}`));
 
   // Delivery is a loop, not a request. An app that is down delays its own
   // events and nobody else's.
@@ -100,6 +116,7 @@ export async function start({ port = config.port } = {}) {
     deliverPending().catch(e => console.error('event delivery:', e.message));
   }, config.eventDeliveryIntervalMs);
   timer.unref();
+  server.once('close', () => clearInterval(timer));
 
   return server;
 }

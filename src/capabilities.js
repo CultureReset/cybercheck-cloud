@@ -55,6 +55,7 @@ export async function invoke({ workspaceId, capabilityId, payload, caller }) {
   try {
     const response = await fetch(new URL(provider.path, provider.origin), {
       method: 'POST',
+      redirect: 'error',
       signal: controller.signal,
       headers: {
         'content-type': 'application/json',

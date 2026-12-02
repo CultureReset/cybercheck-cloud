@@ -36,7 +36,8 @@ export async function publish({ manifest, storeSlug = config.defaultStore.slug, 
   const store = await one('select * from platform.stores where slug = $1', [storeSlug]);
   if (!store) throw notFound(`no such store: ${storeSlug}`);
 
-  const published = await tx(async db => {
+  await tx(async db => {
+    await db.q("select pg_advisory_xact_lock(hashtext('nextgent.catalog'))");
     const app = await upsertApp(db, store.id, normalised.app);
 
     const clash = await db.one(
@@ -62,18 +63,14 @@ export async function publish({ manifest, storeSlug = config.defaultStore.slug, 
       [app.id, channel, version.id]
     );
 
-    return { app, version };
+    if (Object.keys(normalised.tables).length) {
+      await provisionTables({
+        appRowId: app.id,
+        namespace: normalised.app.data_namespace,
+        tables: normalised.tables,
+      }, db);
+    }
   });
-
-  // Tables belong to the app, not to one installation, so they are provisioned
-  // once at publish rather than N times at install.
-  if (Object.keys(normalised.tables).length) {
-    await provisionTables({
-      appRowId: published.app.id,
-      namespace: normalised.app.data_namespace,
-      tables: normalised.tables,
-    });
-  }
 
   return { appId: manifest.id, version: manifest.version, contentHash: normalised.version.content_hash };
 }

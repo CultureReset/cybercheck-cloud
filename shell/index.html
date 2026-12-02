@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEXT GENT · NODE</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./node.js"></script>
+</head>
+<body>
+  <header><a href="./">NEXT GENT <span>NODE</span></a><button id="sign-out" hidden>Sign out</button></header>
+  <main>
+    <section id="auth">
+      <h1>Your workspace</h1>
+      <form id="sign-in">
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <div class="actions"><button>Sign in</button><button type="button" id="show-register">Create account</button></div>
+      </form>
+      <form id="register" hidden>
+        <label>Name <input name="name" autocomplete="name" required></label>
+        <label>Workspace name <input name="organizationName" autocomplete="organization" required></label>
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Password <input name="password" type="password" minlength="10" autocomplete="new-password" required></label>
+        <div class="actions"><button>Create workspace</button><button type="button" id="show-sign-in">Back to sign in</button></div>
+      </form>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="workspace" hidden>
+      <label class="workspace-label">Workspace <select id="workspaces"></select></label>
+      <nav aria-label="Workspace">
+        <button data-view="apps">Applications</button>
+        <button data-view="devices">Devices</button>
+        <button data-view="models">Models</button>
+      </nav>
+      <section id="panel" aria-label="Workspace content"></section>
+      <section id="surface" aria-label="Application"></section>
+    </section>
+  </main>
+</body>
+</html>

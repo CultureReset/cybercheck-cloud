@@ -1,0 +1,15 @@
+name: nextgent-foundation-external
+services:
+  platform:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL for a dedicated NEXT GENT database}
+      BIND_HOST: 0.0.0.0
+      PORT: 4000
+      PLATFORM_URL: ${PLATFORM_URL:?set PLATFORM_URL to the private reverse proxy URL}
+      NODE_ENV: production
+      NEXTGENT_MODELS: ${NEXTGENT_MODELS:-[]}
+    ports:
+      - "127.0.0.1:4000:4000"

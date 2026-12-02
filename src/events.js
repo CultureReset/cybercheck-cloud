@@ -101,6 +101,7 @@ async function post(subscriber, item) {
   try {
     const response = await fetch(new URL(subscriber.path, subscriber.origin), {
       method: 'POST',
+      redirect: 'error',
       signal: controller.signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify({ event: item.event, payload: item.payload, at: item.created_at }),

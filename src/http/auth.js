@@ -11,6 +11,7 @@ import { verify } from '../tokens.js';
 import { resolveSession, requireWorkspace } from '../identity.js';
 import { liveScope } from '../oauth.js';
 import { unauthorized, forbidden } from '../errors.js';
+import { one } from '../db.js';
 
 export const SESSION_COOKIE = 'cc_session';
 
@@ -45,12 +46,28 @@ export function requireApp(req, res, next) {
   verify(header.slice(7))
     .then(async claims => {
       if (!claims.inst) throw unauthorized('This token is not an app token');
+      const live = await one(
+        `select i.id, a.data_namespace, i.pinned_manifest from platform.installations i
+          join platform.apps a on a.id = i.app_row_id
+          where i.id = $1 and i.workspace_id = $2 and a.app_id = $3
+            and i.status = 'installed' and i.enabled`,
+        [claims.inst, claims.ws, claims.aud]
+      );
+      if (!live) throw forbidden('This app is not currently enabled');
+      const userId = claims.sub?.startsWith('installation:') ? null : claims.sub;
+      const membership = userId
+        ? await requireWorkspace(userId, claims.ws, ['owner', 'admin', 'member', 'viewer'])
+        : null;
+      if (membership?.role === 'viewer' && req.method !== 'GET') {
+        throw forbidden('This workspace membership is read-only');
+      }
       req.app_ctx = {
         installationId: claims.inst,
         appId: claims.aud,
         workspaceId: claims.ws,
-        namespace: claims.ns,
-        userId: claims.sub?.startsWith('installation:') ? null : claims.sub,
+        namespace: live.data_namespace,
+        userId,
+        tables: live.pinned_manifest.data?.tables ?? {},
         surfaceId: claims.surface ?? null,
         anonymous: claims.anon === true,
       };

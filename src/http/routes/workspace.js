@@ -4,6 +4,9 @@ import * as identity from '../../identity.js';
 import * as audit from '../../audit.js';
 import * as oauth from '../../oauth.js';
 import { requireUser, requireWorkspaceRole } from '../auth.js';
+import { listDevices, registerDevice, revokeDevice } from '../../devices.js';
+import { q } from '../../db.js';
+import { complete, listModels } from '../../model-providers.js';
 import { config } from '../../config.js';
 
 export const router = Router({ mergeParams: true });
@@ -104,4 +107,37 @@ router.post('/:workspaceId/installations/:installationId/surfaces/:surfaceId/han
 
 router.get('/:workspaceId/audit', admin, async (req, res, next) => {
   try { res.json({ entries: await audit.forWorkspace(req.workspace.id) }); } catch (e) { next(e); }
+});
+
+
+router.get('/:workspaceId/devices', admin, async (req, res) => {
+  res.json({ devices: await listDevices(req.workspace.id) });
+});
+
+router.post('/:workspaceId/devices', admin, async (req, res) => {
+  const { label, kind, capabilities } = req.body ?? {};
+  res.status(201).json(await registerDevice({
+    workspaceId: req.workspace.id, userId: req.user.id, label, kind, capabilities,
+  }));
+});
+
+router.delete('/:workspaceId/devices/:deviceId', admin, async (req, res) => {
+  res.json(await revokeDevice({ workspaceId: req.workspace.id, userId: req.user.id, deviceId: req.params.deviceId }));
+});
+
+router.get('/:workspaceId/agent-reads', admin, async (req, res) => {
+  const tasks = await q(
+    `select id, device_id, capability, status, created_at from platform.agent_read_tasks
+      where workspace_id = $1 order by created_at desc limit 100`,
+    [req.workspace.id]
+  );
+  res.json({ tasks });
+});
+
+router.get('/:workspaceId/models', admin, (req, res) => {
+  res.json({ models: listModels(req.workspace.id) });
+});
+
+router.post('/:workspaceId/models/:modelId/complete', admin, async (req, res) => {
+  res.json(await complete({ workspaceId: req.workspace.id, id: req.params.modelId, prompt: req.body?.prompt }));
 });
