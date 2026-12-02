@@ -1,0 +1,27 @@
+# cybercheck-cloud has no GitHub Actions workflow; this runs `npm test` (node test/run.mjs), which
+# needs a real PostgreSQL (DATABASE_URL). The database is a Woodpecker service with CI-only credentials.
+when:
+  - event: pull_request
+  - event: push
+    branch: ${CI_REPO_DEFAULT_BRANCH}
+
+services:
+  - name: postgres
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cybercheck_test
+
+steps:
+  - name: npm test
+    image: node:22
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/cybercheck_test
+    commands:
+      - |
+        node -e '
+        const net=require("net");let n=0;
+        (function t(){const s=net.connect(5432,"postgres");s.on("connect",()=>{s.end();process.exit(0)});
+        s.on("error",()=>{if(++n>60){console.error("postgres did not come up");process.exit(1)}setTimeout(t,1000)})})()'
+      - npm ci
+      - npm test
