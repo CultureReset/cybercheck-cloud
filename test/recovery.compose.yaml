@@ -1,0 +1,4 @@
+services:
+  platform:
+    environment:
+      DATABASE_URL: postgres://nextgent:${NEXTGENT_DB_PASSWORD:?set NEXTGENT_DB_PASSWORD}@db:5432/nextgent_recovery

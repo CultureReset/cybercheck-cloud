@@ -48,7 +48,7 @@ export function mountSurface(container, options) {
       frame.style.cssText = `width:100%;height:${height}px;border:0;display:block;background:transparent`;
       // allow-same-origin is both safe and necessary here: the app is on its
       // own origin, so "same origin" means the app's, never the host's.
-      frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-same-origin');
+      frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-same-origin allow-downloads');
       frame.addEventListener('load', () => { clearTimeout(timer); settled = true; });
       frame.addEventListener('error', () => fail('failed to load'));
       container.replaceChildren(frame);

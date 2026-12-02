@@ -33,3 +33,18 @@ jobs:
       - run: npm run test:foundation
       - run: npm run test:tasks
       - run: npm run test:services
+  clean-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LAUNCH_TEST_URL: http://localhost:4000
+      LAUNCH_STATE_FILE: ${{ runner.temp }}/nextgent-launch-state.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: bash test/launch-compose.sh

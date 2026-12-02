@@ -17,7 +17,8 @@
     "references": "node reference-apps/serve.mjs",
     "publish:references": "node reference-apps/publish.mjs",
     "test:tasks": "node --test test/tasks.mjs",
-    "test:services": "node --test test/services.mjs"
+    "test:services": "node --test test/services.mjs",
+    "test:launch": "node test/launch-browser.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -30,5 +31,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
   }
 }
