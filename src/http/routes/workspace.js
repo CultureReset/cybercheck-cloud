@@ -17,6 +17,7 @@ import { q } from '../../db.js';
 import { complete, listModels, stream as streamModel } from '../../model-providers.js';
 import { config } from '../../config.js';
 import { usageSummary } from '../../usage.js';
+import { createPairingCode, listConflicts } from '../../sync.js';
 
 export const router = Router({ mergeParams: true });
 
@@ -254,4 +255,12 @@ router.post('/:workspaceId/tasks/:taskId/reconcile', admin, async (req,res) => {
 
 router.get('/:workspaceId/usage', admin, async (req,res) => {
   res.json(await usageSummary(req.workspace.id));
+});
+
+router.post('/:workspaceId/pairing-codes', admin, async (req,res) => {
+  const { label, kind, capabilities, ttlMinutes } = req.body ?? {};
+  res.status(201).json(await createPairingCode({ workspaceId: req.workspace.id, userId: req.user.id, label, kind, capabilities, ttlMinutes }));
+});
+router.get('/:workspaceId/sync/conflicts', admin, async (req,res) => {
+  res.json({ conflicts: await listConflicts(req.workspace.id) });
 });

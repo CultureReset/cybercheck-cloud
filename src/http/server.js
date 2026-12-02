@@ -31,10 +31,14 @@ import { router as oauth } from './routes/oauth.js';
 import { router as appApi } from './routes/app.js';
 import { router as devices, mcp } from './routes/devices.js';
 import { router as publicApi } from './routes/public.js';
+import { router as sync, pairing } from './routes/sync.js';
 
 export function createServer() {
   const app = express();
   app.disable('x-powered-by');
+  // Behind Cloudflare or another proxy, set NEXTGENT_TRUST_PROXY to the number of
+  // proxy hops so req.ip (used by rate limiting) is the real client.
+  if (process.env.NEXTGENT_TRUST_PROXY) app.set('trust proxy', Number(process.env.NEXTGENT_TRUST_PROXY) || false);
   app.use((req, res, next) => {
     res.on('finish', () => countRequest(req.method, res.statusCode));
     next();
@@ -106,6 +110,8 @@ export function createServer() {
 
   app.use('/v1/auth', auth);
   app.use('/v1/devices', devices);
+  app.use('/v1/sync', sync);
+  app.use('/v1/pair', pairing);
   app.all('/mcp', mcp);
   app.use('/v1/catalog', catalog);
   app.use('/v1/workspaces', workspace);

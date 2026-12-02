@@ -2,6 +2,7 @@ import { one, q } from './db.js';
 import { badRequest, notFound, unauthorized } from './errors.js';
 import { hash, randomToken } from './tokens.js';
 import { record } from './audit.js';
+import { revokeWithPropagation } from './sync.js';
 
 const contractId = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -31,14 +32,9 @@ export async function listDevices(workspaceId) {
 }
 
 export async function revokeDevice({ workspaceId, userId, deviceId }) {
-  if (!uuid.test(deviceId)) throw notFound('No such device');
-  const row = await one(
-    'update platform.devices set revoked_at = now() where workspace_id = $1 and id = $2 and revoked_at is null returning id',
-    [workspaceId, deviceId]
-  );
-  if (!row) throw notFound('No active device by that ID');
-  await record({ workspaceId, userId, action: 'device.revoked', detail: { deviceId } });
-  return { revoked: deviceId };
+  // Revocation is also a change-log entry, so paired devices learn of it on their next pull.
+  const { revoked } = await revokeWithPropagation({ workspaceId, userId, deviceId });
+  return { revoked };
 }
 
 export async function authenticateDevice(header, requiredKind) {
