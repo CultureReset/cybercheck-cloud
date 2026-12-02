@@ -18,12 +18,23 @@ const state = phase === 'recover' ? JSON.parse(await readFile(stateFile, 'utf8')
 const launchOptions = { headless: true };
 if (process.env.CHROMIUM_PATH) launchOptions.executablePath = process.env.CHROMIUM_PATH;
 if (process.env.CHROMIUM_ARGS) launchOptions.args = JSON.parse(process.env.CHROMIUM_ARGS);
+if ((launchOptions.args ?? []).some(arg => arg === '--disable-web-security')) {
+  throw new Error('Launch browser tests require normal browser origin security');
+}
 const browser = await chromium.launch(launchOptions);
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1140, height: 900 } });
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
+  page.on('response', async response => {
+    const path = new URL(response.url()).pathname;
+    if (response.status() >= 400 && path.startsWith('/v1/') && path !== '/v1/auth/me') {
+      const headers = await response.request().allHeaders();
+      const error = await response.json().catch(() => null);
+      console.error('API failure', response.status(), path, 'origin', headers.origin ?? 'absent', 'site', headers['sec-fetch-site'] ?? 'absent', 'code', error?.error?.code, 'message', error?.error?.message);
+    }
+  });
   await page.goto(base + '/node/');
   if (phase === 'create') {
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -43,6 +54,7 @@ try {
   state.workspaceId = await page.locator('#workspaces').inputValue();
   if (phase === 'create') {
     const response = await page.request.post(base + '/v1/workspaces/' + state.workspaceId + '/secrets', {
+      headers: { origin: base },
       data: { name: 'launch-fixture', value: 'launch-secret-fixture' },
     });
     assert.equal(response.status(), 201);
@@ -104,12 +116,16 @@ try {
   await page.getByRole('heading', { name: 'Launch event reminder' }).waitFor();
   // Wait on the running worker's visible result rather than forcing task execution from the test.
   const deadline = Date.now() + 20000;
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
   for (;;) {
-    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
-    if (await page.getByRole('heading', { name: 'Launch event reminder' }).isVisible()) break;
-    if (Date.now() > deadline) throw new Error('The background worker did not deliver the reminder');
-    await page.waitForTimeout(500);
-    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    try {
+      await page.getByRole('heading', { name: 'Launch event reminder' }).waitFor({ timeout: 1000 });
+      break;
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      if (Date.now() > deadline) throw new Error('The background worker did not deliver the reminder');
+      await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    }
   }
   if (phase === 'create') {
     await page.getByRole('button', { name: 'Mark read' }).click();

@@ -20,6 +20,7 @@ import { signingKey } from '../tokens.js';
 import { workTasks } from '../task-worker.js';
 import { deliverPending } from '../events.js';
 import { PlatformError } from '../errors.js';
+import { SESSION_COOKIE } from './auth.js';
 import { config, ROOT } from '../config.js';
 
 import { router as auth } from './routes/auth.js';
@@ -34,6 +35,21 @@ export function createServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
+
+  app.use((req, res, next) => {
+    const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    const usesCookie = (req.get('cookie') ?? '').split(';').some(cookie => cookie.trim().startsWith(SESSION_COOKIE + '='));
+    const hasBearer = /^Bearer /i.test(req.get('authorization') ?? '');
+    if (mutating && usesCookie && !hasBearer && req.path.startsWith('/v1/')) {
+      const origin = req.get('origin');
+      const allowed = [new URL(config.platformUrl).origin, ...config.dashboardOrigins];
+      const sameOriginRequest = req.get('sec-fetch-site') === 'same-origin' && (!origin || origin === 'null');
+      if (!sameOriginRequest && (!origin || !allowed.includes(origin))) {
+        return res.status(403).json({ error: { code: 'origin_forbidden', message: 'This origin cannot change the workspace session' } });
+      }
+    }
+    next();
+  });
 
   // Carries the version so a developer's tooling can pin a compatibility range
   // without being told what to pin it to.
@@ -89,6 +105,10 @@ export function createServer() {
   app.use((req, res) => res.status(404).json({ error: { code: 'not_found', message: 'No such route' } }));
 
   app.use((error, req, res, next) => {
+    if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
+      const status = error.type === 'entity.too.large' ? 413 : 400;
+      return res.status(status).json({ error: { code: 'invalid_body', message: status === 413 ? 'Request body is too large' : 'Request body must contain valid JSON' } });
+    }
     if (error instanceof PlatformError) {
       return res.status(error.status).json({
         error: { code: error.code, message: error.message, detail: error.detail },

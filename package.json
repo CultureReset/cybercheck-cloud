@@ -18,7 +18,8 @@
     "publish:references": "node reference-apps/publish.mjs",
     "test:tasks": "node --test test/tasks.mjs",
     "test:services": "node --test test/services.mjs",
-    "test:launch": "node test/launch-browser.mjs"
+    "test:launch": "node test/launch-browser.mjs",
+    "test:http": "node --test test/http-boundaries.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
