@@ -86,4 +86,4 @@ Set the key in the process secret environment. In Docker, explicitly pass the re
 
 ## Verification
 
-Run `npm test` and `npm run test:foundation` with `DATABASE_URL` pointing at a fresh disposable PostgreSQL database. The foundation integration suite covers manifest rollback, app isolation, device enrollment and revocation, MCP discovery and reads, model adapter routing, upgrading Notes independently, restart recovery and retention after removal.
+Run `npm test` and `npm run test:foundation` with `DATABASE_URL` pointing at a fresh disposable PostgreSQL database. The locked production dependencies returned zero known vulnerabilities in `npm audit --omit=dev` during verification. The foundation integration suite covers manifest rollback, app isolation, device enrollment and revocation, MCP discovery and reads, model adapter routing, upgrading Notes independently, restart recovery and retention after removal.

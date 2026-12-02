@@ -38,7 +38,7 @@ The [CultureReset inventory](culturereset-inventory.csv) enumerates 309 reposito
 | [Supabase](https://github.com/supabase/supabase) | Apache-2.0 repository metadata | Hosted or self-hosted backend services after role and Auth boundaries are verified. |
 | [PostgreSQL](https://github.com/postgres/postgres/blob/master/COPYRIGHT) | PostgreSQL License | Foundation state. Tested with PostgreSQL 17.12. |
 | [PGMQ](https://github.com/pgmq/pgmq) | PostgreSQL License | Candidate for durable asynchronous tasks. The current event outbox and read receipts have different jobs. |
-| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | MIT in the pinned package. Upstream is transitioning its licensing. | Embedded dependency at 1.29.0. |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | MIT in the pinned package. Upstream is transitioning its licensing. | Embedded dependency at 1.32.2. |
 | [Playwright](https://github.com/microsoft/playwright) | Apache-2.0 | Browser acceptance tooling. Browser execution integration has its own approval and environment requirements. |
 | [gVisor](https://github.com/google/gvisor/blob/master/LICENSE) | Apache-2.0 | Evaluate as execution isolation on supported Linux hosts. |
 | [NGINX](https://github.com/nginx/nginx) | BSD-2-Clause | Existing private Paperclip/Hermes route. Retain Ghost's current ingress ownership. |
@@ -57,7 +57,7 @@ License observations are research for engineering choices. Redistribution decisi
 | Acceptance item | Evidence | Remaining |
 | --- | --- | --- |
 | Install and start | Native Node and PostgreSQL startup and migration. Compose files are checked in. | Clean physical Ghost install and full Docker acceptance. |
-| Register an app and interface | Three independent manifests and SDK routes. | Connect the existing NODE Shell and sign externally published releases. |
+| Register an app and interface | Three independent manifests and SDK routes. Installed, opened and used in Chromium. | Connect the existing NODE Shell and sign externally published releases. |
 | Discover and use app tools | SDK MCP connection with allowlisted reads, membership scope, revocation and task receipts. | Connect Paperclip/Hermes/OpenClaw, then test the separately governed execution lane. |
 | Share authorized data | CRM and Calendar use workspace contacts with explicit grants. | Connect authoritative GCR records through a consented mapping. |
 | Add a model provider | Configuration-only alias verified against a compatible fixture. | Verify real llama.cpp and an authorized cloud provider. |

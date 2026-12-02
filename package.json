@@ -17,12 +17,12 @@
     "publish:references": "node reference-apps/publish.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "express": "^5.2.1",
     "pg": "^8.23.0",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "engines": {
     "node": ">=20"
