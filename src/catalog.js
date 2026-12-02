@@ -10,6 +10,7 @@ import { validate, normalise } from './manifest.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { provisionTables } from './appdata.js';
 import { config } from './config.js';
+import { verifyRelease } from './release-signing.js';
 
 export async function knownPermissions() {
   return new Set((await q('select id from platform.permissions')).map(r => r.id));
@@ -29,14 +30,19 @@ export async function listStores() {
   return q('select id, slug, name, kind, url, enabled, added_at from platform.stores order by added_at');
 }
 
-export async function publish({ manifest, storeSlug = config.defaultStore.slug, channel = 'stable' }) {
+export async function publish({ manifest, storeSlug = config.defaultStore.slug, channel = 'stable', signature = null }) {
   validate(manifest, { knownPermissions: await knownPermissions() });
   const normalised = normalise(manifest);
+  const signingKeyId = await verifyRelease({
+    publisher: manifest.publisher, appId: manifest.id, version: manifest.version,
+    contentHash: normalised.version.content_hash, signature,
+  });
 
   const store = await one('select * from platform.stores where slug = $1', [storeSlug]);
   if (!store) throw notFound(`no such store: ${storeSlug}`);
 
-  const published = await tx(async db => {
+  await tx(async db => {
+    await db.q("select pg_advisory_xact_lock(hashtext('nextgent.catalog'))");
     const app = await upsertApp(db, store.id, normalised.app);
 
     const clash = await db.one(
@@ -46,9 +52,10 @@ export async function publish({ manifest, storeSlug = config.defaultStore.slug, 
     if (clash) throw conflict(`${manifest.id}@${manifest.version} is already published`);
 
     const version = await db.one(
-      `insert into platform.app_versions (app_row_id, version, manifest, content_hash)
-       values ($1, $2, $3, $4) returning *`,
-      [app.id, normalised.version.version, JSON.stringify(manifest), normalised.version.content_hash]
+      `insert into platform.app_versions (app_row_id, version, manifest, content_hash, signature, signing_key_id)
+       values ($1, $2, $3, $4, $5, $6) returning *`,
+      [app.id, normalised.version.version, JSON.stringify(manifest), normalised.version.content_hash,
+       signingKeyId ? signature.value : null, signingKeyId]
     );
 
     await deriveRows(db, version.id, normalised);
@@ -62,20 +69,16 @@ export async function publish({ manifest, storeSlug = config.defaultStore.slug, 
       [app.id, channel, version.id]
     );
 
-    return { app, version };
+    if (Object.keys(normalised.tables).length) {
+      await provisionTables({
+        appRowId: app.id,
+        namespace: normalised.app.data_namespace,
+        tables: normalised.tables,
+      }, db);
+    }
   });
 
-  // Tables belong to the app, not to one installation, so they are provisioned
-  // once at publish rather than N times at install.
-  if (Object.keys(normalised.tables).length) {
-    await provisionTables({
-      appRowId: published.app.id,
-      namespace: normalised.app.data_namespace,
-      tables: normalised.tables,
-    });
-  }
-
-  return { appId: manifest.id, version: manifest.version, contentHash: normalised.version.content_hash };
+  return { appId: manifest.id, version: manifest.version, contentHash: normalised.version.content_hash, signedBy: signingKeyId };
 }
 
 async function upsertApp(db, storeId, app) {
@@ -174,7 +177,7 @@ export async function index({ workspaceId = null, category = null, search = null
 export async function detail(appId, { workspaceId = null } = {}) {
   const row = await one(
     `select a.id as app_row_id, a.app_id, a.publisher, a.name, a.summary, a.icon, a.categories,
-            v.id as version_id, v.version, v.content_hash, v.manifest,
+            v.id as version_id, v.version, v.content_hash, v.manifest, v.signing_key_id,
             s.slug as store,
             p.model as pricing_model, p.amount as pricing_amount, p.currency as pricing_currency,
             (v.manifest -> 'runtime' ->> 'type') as runtime_type,
@@ -204,6 +207,8 @@ export async function detail(appId, { workspaceId = null } = {}) {
   return {
     ...toIndexEntry(row),
     versionId: row.version_id,
+    signed: Boolean(row.signing_key_id),
+    signingKeyId: row.signing_key_id ?? null,
     description: row.manifest.description ?? null,
     homepage: row.manifest.homepage ?? null,
     permissions,

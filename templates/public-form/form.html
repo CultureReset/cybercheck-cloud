@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__NAME__</title>
+<style>
+  body { font: 15px/1.55 system-ui, sans-serif; margin: 0; padding: 18px; max-width: 32rem; color-scheme: light dark; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; margin: 4px 0 12px; border: 1px solid #ccc; border-radius: 9px; font: inherit; }
+  button { padding: 10px 16px; border: 0; border-radius: 9px; background: #1d4ed8; color: #fff; font: inherit; font-weight: 600; }
+</style>
+<form id="form">
+  <label>Name <input name="name" required maxlength="100"></label>
+  <label>Message <textarea name="message" required maxlength="2000" rows="5"></textarea></label>
+  <button type="submit">Send</button>
+</form>
+<p id="status" role="status"></p>
+<script type="module">
+  const platform = new URLSearchParams(location.search).get('cc_platform');
+  const { connect } = await import(`${platform}/sdk/app.js`);
+  const cc = await connect();   // a public surface receives a token that can only append to its public tables
+  document.getElementById('form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    try {
+      await cc.table('submissions').create({ name: data.get('name'), message: data.get('message') });
+      event.target.reset();
+      document.getElementById('status').textContent = 'Thanks, your message was sent.';
+    } catch {
+      document.getElementById('status').textContent = 'Sorry, that could not be sent.';
+    }
+  });
+</script>

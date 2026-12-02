@@ -24,7 +24,8 @@ export const config = {
   version: packageJson.version,
 
   databaseUrl: process.env.DATABASE_URL ?? null,
-  port: number(process.env.PORT, 4000),
+  host: process.env.BIND_HOST ?? '127.0.0.1',
+  port: number(process.env.PORT, 4310),
 
   // Where this platform is reachable. Apps are handed this address so they can
   // load the SDK and call back. It is deliberately not derived from the Host
@@ -41,6 +42,11 @@ export const config = {
   // Origins allowed to call the user-facing API from a browser — the
   // dashboards embedding this platform. Empty means same-origin only, which is
   // the safe default for a deployment that has not said otherwise.
+  get publisherEmails() {
+    return (process.env.NEXTGENT_PUBLISHER_EMAILS ?? '').split(',')
+      .map(email => email.trim().toLowerCase()).filter(Boolean);
+  },
+
   get dashboardOrigins() {
     return (process.env.DASHBOARD_ORIGINS ?? '')
       .split(',').map(o => o.trim().replace(/\/$/, '')).filter(Boolean);

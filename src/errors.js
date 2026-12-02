@@ -16,3 +16,4 @@ export const unauthorized = (message = 'Authentication required') => new Platfor
 export const forbidden = (message, detail) => new PlatformError(403, 'forbidden', message, detail);
 export const notFound = (message = 'Not found') => new PlatformError(404, 'not_found', message);
 export const conflict = (message, detail) => new PlatformError(409, 'conflict', message, detail);
+export const tooManyRequests = (message, detail) => new PlatformError(429, 'quota_exceeded', message, detail);

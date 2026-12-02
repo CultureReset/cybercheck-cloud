@@ -5,6 +5,7 @@
 //   cc login          sign in to a platform, once
 //   cc dev            serve this folder and publish it, so it appears in the store
 //   cc publish        publish it at a real address
+//   cc keygen         create a release-signing key pair
 //   cc apps           what is published
 //   cc permissions    what this platform offers
 //   cc validate       check the manifest without publishing
@@ -26,7 +27,10 @@ const CREDENTIALS = path.join(
   'cybercheck', 'credentials.json'
 );
 
-const [command, ...argv] = process.argv.slice(2);
+const [requestedCommand, ...argv] = process.argv.slice(2);
+let command = requestedCommand;
+if (command === 'create' && argv[0] === 'app') { command = 'init'; argv.shift(); }
+if (command === 'app') command = 'app-' + argv.shift();
 const flags = parseFlags(argv);
 
 // -- commands ---------------------------------------------------------------
@@ -52,8 +56,12 @@ async function init() {
     __PLATFORM_RANGE__: `^${(await platformVersion()) ?? '1'}`.replace(/^(\^\d+).*/, '$1'),
   };
 
-  for (const file of fs.readdirSync(path.join(TEMPLATES, 'app'))) {
-    const body = fs.readFileSync(path.join(TEMPLATES, 'app', file), 'utf8');
+  const template = flags.template ?? 'app';
+  if (!/^[a-z][a-z-]*$/.test(template) || !fs.existsSync(path.join(TEMPLATES, template))) {
+    throw new Error(`Unknown template "${template}". Available: ${fs.readdirSync(TEMPLATES).join(', ')}`);
+  }
+  for (const file of fs.readdirSync(path.join(TEMPLATES, template))) {
+    const body = fs.readFileSync(path.join(TEMPLATES, template, file), 'utf8');
     const rendered = Object.entries(substitutions)
       .reduce((text, [from, to]) => text.replaceAll(from, to), body);
     fs.writeFileSync(path.join(target, file.replace(/\.template$/, '')), rendered);
@@ -141,7 +149,7 @@ async function publish() {
     ? { ...manifest.runtime, base_url: url }
     : { ...manifest.runtime, url };
 
-  const result = await publishManifest(platform, { ...manifest, runtime }, { channel: flags.channel });
+  const result = await publishManifest(platform, { ...manifest, runtime }, { channel: flags.channel, signKey: flags['sign-key'] });
   console.log(`\n  Published ${result.appId}@${result.version}\n  ${result.contentHash}\n`);
 }
 
@@ -185,22 +193,23 @@ function help() {
   console.log(`
   cc — build apps for a CyberCheck platform
 
-    cc init <dir>              scaffold a new app
+    cc init <dir>              scaffold a new app (--template app|service|public-form)
     cc login                   sign in (once per platform)
     cc dev [--port N]          serve this folder and publish it live
-    cc publish --url <url>     publish at a real address
+    cc publish --url <url>     publish at a real address (--sign-key FILE signs the release)
+    cc keygen [dir]            create a release-signing key pair
     cc validate                check the manifest without publishing
     cc apps                    what is published
     cc permissions             what this platform offers
 
-  --platform <url>   which platform (or CC_PLATFORM; default http://localhost:4000)
+  --platform <url>   which platform (or CC_PLATFORM; default http://localhost:4310)
 `);
 }
 
 // -- plumbing ---------------------------------------------------------------
 
 function platformUrl() {
-  return (flags.platform ?? process.env.CC_PLATFORM ?? 'http://localhost:4000').replace(/\/$/, '');
+  return (flags.platform ?? process.env.CC_PLATFORM ?? 'http://localhost:4310').replace(/\/$/, '');
 }
 
 async function platformVersion() {
@@ -217,10 +226,35 @@ function readManifest(dir) {
   }
 }
 
-const publishManifest = (platform, manifest, { channel } = {}) =>
-  call(platform, '/v1/catalog/publish', {
-    method: 'POST', token: tokenFor(platform), body: { manifest, channel },
+const publishManifest = async (platform, manifest, { channel, signKey } = {}) => {
+  let signature;
+  if (signKey) {
+    // Imported on demand: only signing needs the platform's own modules.
+    const { createPrivateKey, createPublicKey, createHash } = await import('node:crypto');
+    const { signRelease } = await import('../src/release-signing.js');
+    const { contentHash } = await import('../src/manifest.js');
+    const privatePem = fs.readFileSync(signKey, 'utf8');
+    const publicKey = createPublicKey(createPrivateKey(privatePem));
+    const keyId = createHash('sha256').update(publicKey.export({ type: 'spki', format: 'der' })).digest('hex').slice(0, 16);
+    signature = { keyId, value: signRelease(privatePem, { appId: manifest.id, version: manifest.version, contentHash: contentHash(manifest) }) };
+  }
+  return call(platform, '/v1/catalog/publish', {
+    method: 'POST', token: tokenFor(platform), body: { manifest, channel, signature },
   });
+};
+
+// Writes an Ed25519 release-signing key pair. Give the .pub.pem file to the
+// platform operator to register; keep the .key file private.
+async function keygen() {
+  const { generatePublisherKey } = await import('../src/release-signing.js');
+  const dir = path.resolve(flags._[0] ?? '.');
+  fs.mkdirSync(dir, { recursive: true });
+  const key = generatePublisherKey();
+  const base = path.join(dir, `release-${key.keyId}`);
+  fs.writeFileSync(base + '.key', key.privatePem, { mode: 0o600, flag: 'wx' });
+  fs.writeFileSync(base + '.pub.pem', key.publicPem, { flag: 'wx' });
+  console.log(`\n  Key ${key.keyId}\n    private: ${base}.key  (keep secret, never commit)\n    public:  ${base}.pub.pem  (send to the platform operator)\n`);
+}
 
 async function call(platform, route, { method = 'GET', body, token } = {}) {
   let response;
@@ -316,7 +350,43 @@ function debounce(fn, ms) {
 // Last on purpose: a top-level await placed above these declarations runs
 // before they are initialised, and every helper here is a const.
 
-const COMMANDS = { init, login, dev, publish, apps, permissions, validate, help };
+async function manageApp(action) {
+  const workspace = flags.workspace;
+  const id = flags._[0];
+  if (!workspace || !id) throw new Error('Supply an application ID and --workspace <workspace UUID>');
+  const platform = platformUrl();
+  const options = { token: tokenFor(platform) };
+  const prefix = `/v1/workspaces/${encodeURIComponent(workspace)}/installations`;
+  const grants = typeof flags.grants === 'string' ? flags.grants.split(',').filter(Boolean) : [];
+  if (action === 'install') {
+    const result = await call(platform, prefix, {
+      ...options, method: 'POST', body: { appId: id, grants },
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  const installed = await call(platform, prefix, options);
+  const app = installed.installations.find(app => app.app_id === id);
+  if (!app) throw new Error('This application is not installed in the workspace');
+  const path = prefix + '/' + encodeURIComponent(app.id);
+  let result;
+  if (action === 'remove') {
+    result = await call(platform,path,{...options,method:'DELETE'});
+  } else if (action === 'upgrade') {
+    result = await call(platform,path+'/update',{...options,method:'POST',body:{grants}});
+  } else {
+    result = await call(platform,path+'/enabled',{...options,method:'POST',body:{enabled:action==='enable'}});
+  }
+  console.log(JSON.stringify(result,null,2));
+}
+const COMMANDS = {
+  init, login, keygen, dev, publish, apps, permissions, validate, help,
+  'app-install': () => manageApp('install'),
+  'app-enable': () => manageApp('enable'),
+  'app-disable': () => manageApp('disable'),
+  'app-remove': () => manageApp('remove'),
+  'app-upgrade': () => manageApp('upgrade'),
+};
 
 try {
   await (COMMANDS[command] ?? help)();

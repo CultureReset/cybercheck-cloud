@@ -1,0 +1,51 @@
+name: nextgent-foundation
+services:
+  db:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_USER: nextgent
+      POSTGRES_DB: nextgent
+      POSTGRES_PASSWORD: ${NEXTGENT_DB_PASSWORD:?set a URL-safe NEXTGENT_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nextgent", "-d", "nextgent"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - platform-pg:/var/lib/postgresql/data
+  platform:
+    env_file:
+      - path: .service.env
+        required: false
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    environment:
+      DATABASE_URL: postgres://nextgent:${NEXTGENT_DB_PASSWORD:?set a URL-safe NEXTGENT_DB_PASSWORD}@db:5432/nextgent
+      BIND_HOST: 0.0.0.0
+      PORT: 4310
+      PLATFORM_URL: http://localhost:4310
+    ports:
+      - "127.0.0.1:4310:4310"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4310/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  references:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    command: ["node", "reference-apps/serve.mjs"]
+    environment:
+      PLATFORM_URL: http://localhost:4310
+      REFERENCE_BIND_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:4301:4301"
+      - "127.0.0.1:4302:4302"
+      - "127.0.0.1:4303:4303"
+volumes:
+  platform-pg:

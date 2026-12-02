@@ -4,18 +4,46 @@
   "description": "A standalone, modular app store. One login, many apps.",
   "type": "module",
   "license": "UNLICENSED",
-  "bin": { "cc": "bin/cc.mjs" },
+  "bin": {
+    "cc": "bin/cc.mjs",
+    "nextgent": "bin/cc.mjs"
+  },
   "scripts": {
     "start": "node src/http/server.js",
     "test": "node test/run.mjs",
     "migrate": "node bin/migrate.mjs",
-    "sync:contract": "node bin/sync-contract.mjs"
+    "sync:contract": "node bin/sync-contract.mjs",
+    "test:foundation": "node --test test/foundation.mjs",
+    "references": "node reference-apps/serve.mjs",
+    "publish:references": "node reference-apps/publish.mjs",
+    "test:tasks": "node --test test/tasks.mjs",
+    "test:services": "node --test test/services.mjs",
+    "test:launch": "node test/launch-browser.mjs",
+    "test:http": "node --test test/http-boundaries.mjs",
+    "test:reliability": "node --test test/reliability.mjs",
+    "test:intelligence": "node --test test/intelligence.mjs",
+    "test:workforce": "node --test test/workforce.mjs",
+    "test:lifecycle": "node --test test/lifecycle.mjs",
+    "test:hybrid": "node --test test/hybrid.mjs",
+    "test:physical": "node --test test/physical.mjs",
+    "test:knowledge": "node --test test/knowledge.mjs",
+    "test:node": "node --test test/node-gcr.mjs",
+    "test:business": "node --test test/business.mjs",
+    "test:audit": "node --test test/audit.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "express": "^5.2.1",
-    "pg": "^8.23.0"
+    "jose": "6.2.19",
+    "pg": "^8.23.0",
+    "zod": "4.6.7"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
 }

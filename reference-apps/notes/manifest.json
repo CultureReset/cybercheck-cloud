@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "nextgent.notes",
+  "name": "Personal Notes",
+  "summary": "Keep workspace notes in your own app.",
+  "version": "1.1.0",
+  "publisher": "nextgent",
+  "requires": {
+    "platform": "^1"
+  },
+  "runtime": {
+    "type": "hosted"
+  },
+  "surfaces": [
+    {
+      "id": "dashboard",
+      "kind": "dashboard",
+      "path": "/",
+      "title": "Personal Notes"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "files.read",
+      "reason": "Open private attachments stored by Personal Notes."
+    },
+    {
+      "id": "files.write",
+      "reason": "Store private attachments alongside your workspace notes."
+    }
+  ],
+  "capabilities": {
+    "provides": [
+      {
+        "id": "notes.list",
+        "summary": "List notes in this workspace",
+        "agent_read": {
+          "source": "app_table",
+          "table": "notes"
+        }
+      }
+    ]
+  },
+  "data": {
+    "namespace": "nextgent_notes",
+    "tables": {
+      "notes": {
+        "columns": {
+          "title": {
+            "type": "text",
+            "required": true,
+            "max_length": 150
+          },
+          "body": {
+            "type": "text",
+            "max_length": 10000
+          }
+        }
+      }
+    }
+  }
+}

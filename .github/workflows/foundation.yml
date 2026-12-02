@@ -1,0 +1,60 @@
+name: Foundation acceptance
+on:
+  pull_request:
+  push:
+    branches: [main, claude/modular-web-app-store-32zh3e]
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-bookworm
+        env:
+          POSTGRES_USER: nextgent
+          POSTGRES_PASSWORD: foundation-ci
+          POSTGRES_DB: foundation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nextgent -d foundation_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://nextgent:foundation-ci@127.0.0.1:5432/foundation_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:foundation
+      - run: npm run test:tasks
+      - run: npm run test:services
+      - run: npm run test:http
+      - run: npm run test:reliability
+      - run: npm run test:intelligence
+      - run: npm run test:workforce
+      - run: npm run test:lifecycle
+      - run: npm run test:hybrid
+      - run: npm run test:physical
+      - run: npm run test:knowledge
+      - run: npm run test:node
+      - run: npm run test:business
+      - run: npm run test:audit
+  clean-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LAUNCH_TEST_URL: http://localhost:4310
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: LAUNCH_STATE_FILE="$RUNNER_TEMP/nextgent-launch-state.json" bash test/launch-compose.sh

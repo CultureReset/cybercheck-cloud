@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "__PUBLISHER__.__SLUG__",
+  "name": "__NAME__",
+  "summary": "A public form that collects submissions, and a private list to read them.",
+  "version": "0.1.0",
+  "publisher": "__PUBLISHER__",
+  "icon": "✉",
+  "requires": { "platform": "__PLATFORM_RANGE__" },
+
+  "runtime": { "type": "hosted" },
+
+  "surfaces": [
+    { "id": "inbox", "kind": "dashboard", "title": "__NAME__ inbox", "path": "/index.html" },
+    { "id": "form", "kind": "public", "title": "__NAME__", "path": "/form.html", "requires_permission": "surface.public" }
+  ],
+
+  "permissions": [
+    { "id": "surface.public", "reason": "Show the form on your public page so visitors can write to you." }
+  ],
+
+  "data": {
+    "namespace": "__NAMESPACE__",
+    "delete_on_uninstall": false,
+    "tables": {
+      "submissions": {
+        "public": "append",
+        "columns": {
+          "name": { "type": "text", "required": true },
+          "message": { "type": "text", "required": true },
+          "handled": { "type": "boolean", "default": false }
+        },
+        "indexes": [["handled"]]
+      }
+    }
+  },
+
+  "pricing": { "model": "free" }
+}

@@ -1,0 +1,10 @@
+.git
+node_modules
+.env
+.env.*
+!.env.example
+npm-debug.log*
+
+deployment/.local.env
+
+deployment/.service.env

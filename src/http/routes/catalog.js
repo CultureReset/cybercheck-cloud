@@ -4,6 +4,9 @@ import { validate as validateManifest } from '../../manifest.js';
 import { q } from '../../db.js';
 import { requireUser } from '../auth.js';
 import { config } from '../../config.js';
+import { requireWorkspace } from '../../identity.js';
+import { forbidden } from '../../errors.js';
+import { requiresSignedReleases } from '../../release-signing.js';
 
 export const router = Router();
 
@@ -33,6 +36,7 @@ router.post('/validate', async (req, res, next) => {
 // flags to the entries.
 router.get('/apps', requireUser, async (req, res, next) => {
   try {
+    if (req.query.workspace) await requireWorkspace(req.user.id, req.query.workspace, ['owner', 'admin', 'member', 'viewer']);
     res.json({
       apps: await catalog.index({
         workspaceId: req.query.workspace ?? null,
@@ -45,6 +49,7 @@ router.get('/apps', requireUser, async (req, res, next) => {
 
 router.get('/apps/:appId', requireUser, async (req, res, next) => {
   try {
+    if (req.query.workspace) await requireWorkspace(req.user.id, req.query.workspace, ['owner', 'admin', 'member', 'viewer']);
     res.json(await catalog.detail(req.params.appId, { workspaceId: req.query.workspace ?? null }));
   } catch (e) { next(e); }
 });
@@ -57,10 +62,17 @@ router.get('/stores', requireUser, async (req, res, next) => {
 // publish to the local store; a hosted deployment puts an approval in front.
 router.post('/publish', requireUser, async (req, res, next) => {
   try {
+    const publishers = config.publisherEmails;
+    // With signing required, the signature is the authorisation to publish in
+    // production: only a holder of a registered publisher key can produce one.
+    if ((process.env.NODE_ENV === 'production' && !requiresSignedReleases()) || (publishers.length && !publishers.includes(req.user.email))) {
+      throw forbidden('This account cannot publish to the platform catalog');
+    }
     const result = await catalog.publish({
       manifest: req.body?.manifest ?? req.body,
       storeSlug: req.body?.store ?? config.defaultStore.slug,
       channel: req.body?.channel ?? 'stable',
+      signature: req.body?.signature ?? null,
     });
     res.status(201).json(result);
   } catch (e) { next(e); }

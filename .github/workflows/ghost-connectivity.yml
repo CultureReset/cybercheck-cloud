@@ -1,0 +1,27 @@
+name: Ghost connectivity (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ghost-testing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - run: npm ci --omit=dev
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:nextgent-ci
+      - name: Discover existing hub without invoking tools
+        env:
+          NEXTGENT_MCP_URL: ${{ vars.NEXTGENT_MCP_URL }}
+          NEXTGENT_MCP_TOKEN: ${{ secrets.NEXTGENT_MCP_TOKEN }}
+        run: node bin/probe-node.mjs

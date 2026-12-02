@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "nextgent.crm",
+  "name": "Business CRM",
+  "summary": "Maintain contacts shared with authorized apps.",
+  "version": "1.0.0",
+  "publisher": "nextgent",
+  "requires": {
+    "platform": "^1"
+  },
+  "runtime": {
+    "type": "hosted"
+  },
+  "surfaces": [
+    {
+      "id": "dashboard",
+      "kind": "dashboard",
+      "path": "/",
+      "title": "Business CRM"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "contacts.read",
+      "reason": "Read the contacts shared within this workspace."
+    },
+    {
+      "id": "contacts.write",
+      "reason": "Create and update contacts in this workspace."
+    }
+  ],
+  "capabilities": {
+    "provides": [
+      {
+        "id": "crm.contacts",
+        "summary": "List authorized contacts in this workspace",
+        "agent_read": {
+          "source": "contacts"
+        }
+      }
+    ]
+  },
+  "data": {
+    "namespace": "nextgent_crm",
+    "tables": {
+      "client_notes": {
+        "columns": {
+          "label": {
+            "type": "text",
+            "max_length": 150
+          }
+        }
+      }
+    }
+  }
+}

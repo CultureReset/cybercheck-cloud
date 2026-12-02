@@ -24,30 +24,26 @@ export async function connect({ url = process.env.DATABASE_URL, migrate: shouldM
 
 // Applied in filename order, once each, recorded so a restart is a no-op.
 export async function migrate(dir = MIGRATIONS_DIR) {
-  await pool.query(`
-    create table if not exists public.schema_migrations (
-      filename text primary key,
-      applied_at timestamptz not null default now()
-    )`);
-  const applied = new Set(
-    (await pool.query('select filename from public.schema_migrations')).rows.map(r => r.filename)
-  );
-  for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
-    if (applied.has(file)) continue;
-    const sql = fs.readFileSync(path.join(dir, file), 'utf8');
-    const client = await pool.connect();
-    try {
-      await client.query('begin');
-      await client.query(sql);
-      await client.query('insert into public.schema_migrations (filename) values ($1)', [file]);
-      await client.query('commit');
-    } catch (e) {
-      await client.query('rollback');
-      throw new Error(`migration ${file} failed: ${e.message}`);
-    } finally {
-      client.release();
+  await tx(async db => {
+    await db.q("select pg_advisory_xact_lock(hashtext('nextgent.schema_migrations'))");
+    await db.q(`
+      create table if not exists public.schema_migrations (
+        filename text primary key,
+        applied_at timestamptz not null default now()
+      )`);
+    const applied = new Set(
+      (await db.q('select filename from public.schema_migrations')).map(row => row.filename)
+    );
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
+      if (applied.has(file)) continue;
+      try {
+        await db.q(fs.readFileSync(path.join(dir, file), 'utf8'));
+        await db.q('insert into public.schema_migrations (filename) values ($1)', [file]);
+      } catch (error) {
+        throw new Error(`migration ${file} failed: ${error.message}`, { cause: error });
+      }
     }
-  }
+  });
 }
 
 function ready() {
@@ -93,6 +89,7 @@ export async function close() {
 export async function reset() {
   await ready().query('drop schema if exists platform cascade');
   await ready().query('drop schema if exists appdata cascade');
+  await ready().query('drop schema if exists appdata_archive cascade');
   await ready().query('drop table if exists public.schema_migrations');
   await migrate();
 }

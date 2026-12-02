@@ -1,3 +1,6 @@
+import { listFiles, putFile, getFile, sendFile } from '../../files.js';
+import { submitTask, cancelTask } from '../../task-queue.js';
+import { validateTask } from '../../task-validation.js';
 // Everything an app can do, and nothing else.
 //
 // This router is the entire attack surface an app is given. Every route below
@@ -12,7 +15,7 @@ import * as capabilities from '../../capabilities.js';
 import * as identity from '../../identity.js';
 import { one } from '../../db.js';
 import { requireApp, requireScope } from '../auth.js';
-import { badRequest } from '../../errors.js';
+import { badRequest, notFound } from '../../errors.js';
 
 export const router = Router();
 
@@ -72,12 +75,16 @@ router.get('/members', requireScope('workspace.members.read'), async (req, res, 
 // -- the app's own tables ---------------------------------------------------
 // No permission gate. These rows exist because this app declared them.
 
-const own = (req, table) => ({
-  namespace: req.app_ctx.namespace,
-  table,
-  workspaceId: req.app_ctx.workspaceId,
-  anonymous: req.app_ctx.anonymous,
-});
+function own(req, table) {
+  if (!Object.hasOwn(req.app_ctx.tables, table)) throw notFound('No such table for the installed version');
+  return {
+    namespace: req.app_ctx.namespace,
+    table,
+    workspaceId: req.app_ctx.workspaceId,
+    anonymous: req.app_ctx.anonymous,
+    declaredColumns: Object.keys(req.app_ctx.tables[table].columns),
+  };
+}
 
 router.get('/data/:table', async (req, res, next) => {
   try {
@@ -169,4 +176,55 @@ router.post('/capabilities/:capabilityId', requireScope('capability.invoke'), as
       caller: { appId: req.app_ctx.appId, installationId: req.app_ctx.installationId },
     }));
   } catch (e) { next(e); }
+});
+
+router.post('/tasks', requireScope('tasks.schedule', 'notifications.create'), async (req, res) => {
+  if (req.app_ctx.anonymous) throw badRequest('Scheduling requires an authenticated application');
+  if (typeof req.body?.idempotencyKey !== 'string' || !req.body.idempotencyKey.trim() ||
+      req.body.idempotencyKey.length > 150) throw badRequest('A task needs an idempotency key');
+  const input = validateTask('notification', req.body?.input);
+  const task = await submitTask({
+    workspaceId: req.app_ctx.workspaceId, installationId: req.app_ctx.installationId,
+    userId: req.app_ctx.userId, kind: 'notification', input,
+    idempotencyKey: req.app_ctx.installationId + ':' + req.body?.idempotencyKey,
+    runAt: req.body?.runAt,
+  });
+  res.status(202).json({ task });
+});
+
+// An app can read only the tasks it scheduled itself.
+router.get('/tasks/:taskId', requireScope('tasks.schedule'), async (req, res) => {
+  if (!/^[a-f0-9-]{36}$/i.test(req.params.taskId)) throw notFound('No such task');
+  const task = await one(
+    `select id, kind, state, run_at, attempts, error_code, result, created_at, updated_at from platform.tasks
+      where id = $1 and workspace_id = $2 and installation_id = $3`,
+    [req.params.taskId, req.app_ctx.workspaceId, req.app_ctx.installationId]
+  );
+  if (!task) throw notFound('No such task');
+  res.json({ task });
+});
+
+router.post('/tasks/:taskId/cancel', requireScope('tasks.schedule'), async (req, res) => {
+  res.json(await cancelTask({
+    workspaceId: req.app_ctx.workspaceId, installationId: req.app_ctx.installationId,
+    taskId: req.params.taskId,
+  }));
+});
+
+router.get('/files', requireScope('files.read'), async (req,res) => {
+  if (req.app_ctx.anonymous) throw badRequest('Files require an authenticated application');
+  res.json({files: await listFiles({workspaceId:req.app_ctx.workspaceId,installationId:req.app_ctx.installationId})});
+});
+router.post('/files', requireScope('files.write'), async (req,res) => {
+  if (req.app_ctx.anonymous) throw badRequest('Files require an authenticated application');
+  res.status(201).json({file: await putFile({
+    workspaceId:req.app_ctx.workspaceId,installationId:req.app_ctx.installationId,
+    name:req.body?.name,base64:req.body?.base64,
+  })});
+});
+router.get('/files/:fileId', requireScope('files.read'), async (req,res) => {
+  if (req.app_ctx.anonymous) throw badRequest('Files require an authenticated application');
+  sendFile(res,await getFile({
+    workspaceId:req.app_ctx.workspaceId,installationId:req.app_ctx.installationId,id:req.params.fileId,
+  }));
 });

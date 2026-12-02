@@ -10,7 +10,7 @@ import express from 'express';
 
 // Read at call time rather than at import, so the same module can be pointed
 // at a different platform without being reloaded.
-const platform = () => process.env.PLATFORM_URL ?? 'http://localhost:4000';
+const platform = () => process.env.PLATFORM_URL ?? 'http://localhost:4310';
 
 const app = express();
 app.use(express.json());

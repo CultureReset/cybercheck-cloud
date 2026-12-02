@@ -14,10 +14,20 @@ import addFormats from 'ajv-formats';
 import { badRequest } from './errors.js';
 import { config } from './config.js';
 
+const canonical = value => {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  }
+  return value;
+};
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(HERE, '..', 'contract', 'app-manifest.v1.json');
 
 export const SCHEMA = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+const agentReadSchema = JSON.parse(fs.readFileSync(new URL('../contract/agent-read.v1.json', import.meta.url)));
+SCHEMA.properties.capabilities.properties.provides.items.properties.agent_read = agentReadSchema;
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
@@ -25,7 +35,7 @@ const check = ajv.compile(SCHEMA);
 
 export function contentHash(manifest) {
   return 'sha256:' + crypto.createHash('sha256')
-    .update(JSON.stringify(manifest, Object.keys(manifest).sort()))
+    .update(JSON.stringify(canonical(manifest)))
     .digest('hex');
 }
 
@@ -93,6 +103,36 @@ export function validate(manifest, { knownPermissions = null } = {}) {
   }
   if (manifest.runtime.type === 'service' && (manifest.surfaces ?? []).length) {
     problems.push('a service app has no UI and cannot declare surfaces');
+  }
+
+  for (const capability of manifest.capabilities?.provides ?? []) {
+    if (!capability.agent_read) continue;
+    if (capability.id.length > 64) problems.push('an agent capability ID is limited to 64 characters');
+    if (capability.agent_read.source === 'app_table' &&
+        !Object.hasOwn(manifest.data?.tables ?? {}, capability.agent_read.table)) {
+      problems.push('an agent capability can only read a table declared by this app');
+    }
+    if (capability.agent_read.source === 'contacts' && !asked.has('contacts.read')) {
+      problems.push('an agent contact capability requires contacts.read');
+    }
+  }
+
+  const runtime = new URL(manifest.runtime.url ?? manifest.runtime.base_url);
+  if (runtime.username || runtime.password) problems.push('runtime URLs must not contain credentials');
+  const paths = [
+    ...(manifest.surfaces ?? []).map(item => item.path),
+    ...(manifest.capabilities?.provides ?? []).map(item => item.path).filter(Boolean),
+    ...(manifest.events?.subscribes ?? []).map(item => item.path),
+  ];
+  for (const relative of paths) {
+    if (!/^\/(?![\/\\])/.test(relative) || relative.includes('\\') ||
+        new URL(relative, runtime).origin !== runtime.origin) {
+      problems.push('surface, capability and event paths must stay on the application origin');
+    }
+  }
+  if (manifest.runtime.type === 'hosted' &&
+      [config.platformUrl, ...config.dashboardOrigins].some(url => new URL(url).origin === runtime.origin)) {
+    problems.push('an application must use an origin separate from its host');
   }
 
   if (problems.length) throw badRequest('Manifest failed validation', problems);

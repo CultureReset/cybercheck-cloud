@@ -20,6 +20,7 @@ export function mountSurface(container, options) {
   const frame = document.createElement('iframe');
   let expectedOrigin = null;
   let settled = false;
+  let destroyed = false;
 
   const fail = reason => {
     if (settled) return;
@@ -32,15 +33,22 @@ export function mountSurface(container, options) {
 
   Promise.resolve(handoff())
     .then(result => {
+      if (destroyed || settled) return;
       expectedOrigin = result.origin;
-      frame.src = result.url;
+      if (expectedOrigin === location.origin || new URL(result.url).origin !== expectedOrigin) {
+        fail('did not supply a separate application origin');
+        return;
+      }
+      const frameUrl = new URL(result.url);
+      frameUrl.searchParams.set('cc_host', location.origin);
+      frame.src = frameUrl.href;
       frame.title = result.surface?.title ?? title;
       frame.loading = 'lazy';
       frame.referrerPolicy = 'no-referrer';
       frame.style.cssText = `width:100%;height:${height}px;border:0;display:block;background:transparent`;
       // allow-same-origin is both safe and necessary here: the app is on its
       // own origin, so "same origin" means the app's, never the host's.
-      frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-same-origin');
+      frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-same-origin allow-downloads');
       frame.addEventListener('load', () => { clearTimeout(timer); settled = true; });
       frame.addEventListener('error', () => fail('failed to load'));
       container.replaceChildren(frame);
@@ -69,6 +77,7 @@ export function mountSurface(container, options) {
 
   return {
     destroy() {
+      destroyed = true;
       clearTimeout(timer);
       window.removeEventListener('message', onMessage);
       container.replaceChildren();

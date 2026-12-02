@@ -1,3 +1,11 @@
+See [verified launch status](docs/launch-readiness.md) and [existing Ghost connection](docs/ghost-connectivity.md).
+
+See [integration status and configuration](docs/integration-status.md) for durable tasks, runtime adapters, account links, encrypted credentials, connectors and storage.
+
+# NEXT GENT foundation development branch
+
+See [install and acceptance](docs/foundation.md) for the PostgreSQL platform, NODE development launcher, reference apps, model adapter and scoped MCP agent connector. See [repository integration decisions](docs/repository-audit.md) for current ownership and remaining work.
+
 > **Status: an earlier attempt, not part of Ghost.** A standalone "modular app
 > store" (an app is a manifest and a URL, one login, many apps) with its own
 > Postgres schema and `cc` command-line tool. It is not deployed. The Store that
@@ -247,3 +255,5 @@ columns.
 - **App review.** Any signed-in developer can publish to the local store.
 - **Update UI.** `POST /installations/:id/update` works and refuses to widen
   permissions silently; the store has no button for it.
+
+See [operations](docs/operations.md) for ingress, environment variables and operator procedures, [dependency licenses](docs/dependency-licenses.md), and the [repository metadata audit](docs/repository-metadata-audit.md).
