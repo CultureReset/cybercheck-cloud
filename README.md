@@ -253,3 +253,5 @@ columns.
 - **App review.** Any signed-in developer can publish to the local store.
 - **Update UI.** `POST /installations/:id/update` works and refuses to widen
   permissions silently; the store has no button for it.
+
+See [operations](docs/operations.md) for ingress, environment variables and operator procedures, [dependency licenses](docs/dependency-licenses.md), and the [repository metadata audit](docs/repository-metadata-audit.md).

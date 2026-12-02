@@ -75,20 +75,40 @@ Publish before installing using the existing `cc publish` command or operator to
 
 The scripts passed shell syntax checks. This environment has PostgreSQL server binaries but lacks pg_dump, pg_restore, Docker and the physical Ghost computer. A backup/restore drill and clean Compose/Ghost installation remain unverified.
 
-## Open implementation and live acceptance
+## Foundation work on this branch (fixture-verified)
 
-| Remaining area | Required work |
+Every row below is implemented in this repository and exercised by the named test file against a real PostgreSQL 17 instance, with stand-in HTTP/MCP servers for external services. **"Fixture-verified" means the platform behaves correctly against a stand-in that follows the contract it documents. It does not mean the real service, hardware or account has been tested.** Live gaps are listed in the next section.
+
+| Area | Implemented | Evidence | Commit |
+| --- | --- | --- | --- |
+| Production reliability | Usage ledger and per-workspace quotas (operator CLI only: `bin/quota.mjs`). Secret key ids with rotation (`bin/rotate-secrets.mjs`, `NEXTGENT_SECRET_KEY_PREVIOUS`). `/ready`, token-protected Prometheus `/metrics`, optional `trust proxy` and rate limiting. A `nextgent_tenant` role with a `tenant_isolation` policy on every workspace table. A restore and rollback drill (`deployment/drill.sh`). | `test/reliability.mjs`. `deployment/drill.sh`: 7 PASS (restore onto a separate cluster, then rollback). | 5121b4f |
+| Intelligence | OpenAI-compatible streaming (SSE) with usage accounting and quota enforcement, including cut-off streams. | `test/intelligence.mjs` | a9b4c5d |
+| Workforce | Read-only runtime probe for Paperclip and Hermes bindings with minimum-version checks. | `test/workforce.mjs` | a9b4c5d |
+| Extension lifecycle | Ed25519 signed releases and publisher keys (`bin/publisher-key.mjs`, `cc keygen`, `--sign-key`). Production publishing can require a signature. Column retirement by omission and operator-confirmed, archived column drops (`bin/app-columns.mjs`). Generated manifest reference (`docs/manifest-spec.md`). `service` and `public-form` templates. SDK `getTask` for JS, TypeScript and Python. | `test/lifecycle.mjs` | 34f490b |
+| Hybrid | One-time device pairing, an authoritative per-workspace change log with dense sequence numbers, idempotent offline replay by operation id, base-version conflicts, and revocation as a log entry. | `test/hybrid.mjs` | efeb9bb |
+| Physical execution | A `physical_action` task kind bound to the approved input hash, dispatched only to paired Ed25519 executors whose capabilities allow the action. Completion needs a signed receipt with an evidence hash. Deadline expiry is `uncertain`, never auto-retried. An optional approval-gateway co-check fails closed. | `test/physical.mjs` | 3cf9e52 |
+| Knowledge and memory | Recorded consent per source, consent-gated connector search, one normalized retrieval contract, a tenant and personal full-text memory store, and export coverage. | `test/knowledge.mjs` | d2f9481 |
+| NODE and GCR | A versioned NODE catalog feed contract (`contract/node-catalog.v1.json`, Ajv-validated) and issuer-tenant to workspace mapping for external identities (`tenantClaim`). | `test/node-gcr.mjs` | c459019 |
+| Business services | A `message` task kind for SMS, email and push through a configured relay: approval of the exact content, a per-channel recipient suppression list (hashed), usage metering and quotas, and `uncertain` on any ambiguous outcome. Plans, subscriptions and entitlements with opt-in enforcement (`NEXTGENT_ENFORCE_ENTITLEMENTS`), an operator CLI (`bin/billing.mjs`) and an HMAC-signed, replay-protected billing webhook. Revocable calendar feed URLs that serve iCalendar from an installed app table. | `test/business.mjs` | bbf63d7 |
+| Repository audit | A dependency license audit (`bin/audit-licenses.mjs`, `docs/dependency-licenses.md`) and a read-only GitHub metadata audit of all 309 inventory repositories (`bin/repo-audit.mjs`, `docs/repository-metadata-audit.md`). | `test/audit.mjs`; the metadata audit reached 309 of 309 repositories. | see git log |
+
+The earlier suites (`npm test`, `test:foundation`, `test:tasks`, `test:services`, `test:http`) still pass. CI (`.github/workflows/foundation.yml`) runs every suite. See [operations](operations.md) for deployment, environment variables and procedures.
+
+## Still requires live verification or an owner decision
+
+Nothing in this list has been tested against the real system. The deployed machine, NODE, GCR, Paperclip, Hermes, Onyx, Android and Ghost were not touched.
+
+| Area | What is not verified |
 | --- | --- |
-| Intelligence | Reachable llama.cpp/cloud endpoints, selected models and credentials. Verify inference, streaming and usage controls. |
-| Workforce | Actual Paperclip bindings, credentials, scoped tools and installed versions. Prove a real request through the agent. |
-| Physical execution | Pair Android and Ghost. Connect the existing action-bound approval gateway and verify post-action evidence. |
-| Knowledge and memory | Configure Onyx and memory services, consented accounts, tenant scope and retrieval contracts. |
-| NODE and GCR | Consume the catalog in existing NODE and implement identity/tenant mapping to live GCR data. |
-| Hybrid | Device pairing, authoritative change log, offline replay, conflicts and revocation propagation. |
-| Extension lifecycle | Full manifest specification, signed releases, destructive migrations, broader templates and expanded SDK coverage. |
-| Production reliability | Database roles/RLS, quotas, ingress, key rotation, monitoring, restore and rollback drills. |
-| Business services | SMS/email/push, calendar provider synchronization and billing/entitlements. In-app notifications are implemented. |
-| Repository audit | Review remaining source and licenses. The 309-repository inventory retains its evidence levels. |
+| Production reliability | The application process connects as the database owner and does not switch to `nextgent_tenant` or set `nextgent.workspace_id` per request. The RLS policies are tested with `set local role`, so today they protect restricted connections only, not the running API. Moving the API onto that role is a design change that needs its own acceptance. Cloudflare ingress, real `/metrics` scraping and alerting, a clean Compose or Ghost install, and a restore drill on the real PostgreSQL deployment. |
+| Intelligence | Real llama.cpp and cloud providers, selected models and credentials. Streaming was tested against a stand-in that follows the OpenAI streaming format. |
+| Workforce | Real Paperclip and Hermes bindings, credentials, scoped tools and a real request through an agent. The probe's health paths and version fields are this repo's assumptions about the upstream services and need confirming against installed versions. |
+| Physical execution | A real paired Android device and Ghost, the real executor client that holds the private key, the real approval gateway (its request and response shape here is an assumption of this repo), and real post-action evidence. |
+| Knowledge and memory | A real Onyx installation, its transport and field names (normalization is tested on a typical shape), source-account authorization and retrieval quality. |
+| NODE and GCR | The existing NODE consuming the catalog feed, the live issuer's real claim names, and the mapping to live GCR data. The GCR store remains the authority. |
+| Hybrid | A real second device, long offline periods, and clock behavior. Conflict resolution is detection plus manual resolution, not automatic merge. |
+| Extension lifecycle | Publishing a release signed by the real publisher key from the marketplace. The vendored `app-manifest.v1.json` is marketplace-owned and unchanged, so a manifest field for removing a column does not exist. |
+| Business services | A real SMS, email or push relay speaking this repo's `/send` contract (a deployed relay may need an adapter), real delivery, carrier opt-out handling (`STOP` replies must be fed into the suppression list by the relay or an operator), a real payment provider and its signature scheme for the billing webhook, and calendar synchronization with Google or Microsoft (not implemented; only read-only feeds exist). |
+| Repository audit | Metadata only. No source was read for the 309 repositories, so the evidence column in `culturereset-inventory.csv` is unchanged. Licenses of the pinned releases, transitive dependencies in other repositories, model weights and container images were not reviewed. The metadata audit lists committed environment files by file name in repositories, which is a finding to review, not proof that they hold secrets. |
 
 The complete foundation acceptance checklist remains open until hardware, cloud, security and integration verification passes.
-

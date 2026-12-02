@@ -1,6 +1,6 @@
 # NEXT GENT repository integration decisions
 
-The [CultureReset inventory](culturereset-inventory.csv) enumerates 309 repositories visible through the account search. Its evidence column distinguishes repositories inspected for the first implementation from those counted by metadata. Selected source, migrations, configuration and upstream license files informed the decisions below. A source audit of every repository and a test of the production machine remain open.
+The [CultureReset inventory](culturereset-inventory.csv) enumerates 309 repositories visible through the account search. Its evidence column distinguishes repositories inspected for the first implementation from those counted by metadata. Selected source, migrations, configuration and upstream license files informed the decisions below. A [metadata-level audit](repository-metadata-audit.md) and a [dependency license audit](dependency-licenses.md) were added. A source audit of every repository and a test of the production machine remain open.
 
 ## Existing ownership
 

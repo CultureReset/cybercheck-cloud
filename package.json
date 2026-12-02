@@ -28,7 +28,8 @@
     "test:physical": "node --test test/physical.mjs",
     "test:knowledge": "node --test test/knowledge.mjs",
     "test:node": "node --test test/node-gcr.mjs",
-    "test:business": "node --test test/business.mjs"
+    "test:business": "node --test test/business.mjs",
+    "test:audit": "node --test test/audit.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
