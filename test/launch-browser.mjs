@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const base = process.env.LAUNCH_TEST_URL ?? 'http://localhost:4000';
+const base = process.env.LAUNCH_TEST_URL ?? 'http://localhost:4310';
 const url = new URL(base);
 if (!['localhost', '127.0.0.1'].includes(url.hostname)) {
   throw new Error('Launch tests create synthetic records and require a loopback development deployment');

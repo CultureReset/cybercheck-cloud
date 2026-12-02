@@ -25,7 +25,7 @@ export const config = {
 
   databaseUrl: process.env.DATABASE_URL ?? null,
   host: process.env.BIND_HOST ?? '127.0.0.1',
-  port: number(process.env.PORT, 4000),
+  port: number(process.env.PORT, 4310),
 
   // Where this platform is reachable. Apps are handed this address so they can
   // load the SDK and call back. It is deliberately not derived from the Host

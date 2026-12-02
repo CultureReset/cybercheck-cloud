@@ -8,14 +8,14 @@ Use an empty development Postgres database. The integration test suites expect a
 
 ### Docker Compose
 
-Run `bash deployment/install-local.sh` from a checkout with Docker Compose v2 and OpenSSL. Open [the local launcher](http://localhost:4000/node/). The script creates a persistent PostgreSQL volume, starts the launcher and three app origins, then publishes the three manifests. Create a workspace in the launcher, install the applications and approve their declared permissions. Restarting the containers keeps database state and app installations.
+Run `bash deployment/install-local.sh` from a checkout with Docker Compose v2 and OpenSSL. Open [the local launcher](http://localhost:4310/node/). The script creates a persistent PostgreSQL volume, starts the launcher and three app origins, then publishes the three manifests. Create a workspace in the launcher, install the applications and approve their declared permissions. Restarting the containers keeps database state and app installations.
 
 With a dedicated Postgres instance and Node 24, run:
 
 ```bash
 npm ci
 export DATABASE_URL='postgres://nextgent@127.0.0.1:5432/nextgent'
-export PLATFORM_URL='http://localhost:4000'
+export PLATFORM_URL='http://localhost:4310'
 npm run publish:references
 npm start
 ```
@@ -48,7 +48,7 @@ The Notes package owns its records. Calendar uses app-owned events, emits `calen
 In **Devices**, register a physical device record or an agent client. A device credential can report a heartbeat. Agent enrollment takes a list of exact capability IDs, for example `notes.list,calendar.list,crm.contacts`. Copy the resulting bearer credential immediately and keep it outside shell history and source control. Revocation stops subsequent requests.
 
 ```bash
-export NEXTGENT_MCP_URL=http://localhost:4000/mcp
+export NEXTGENT_MCP_URL=http://localhost:4310/mcp
 # Set NEXTGENT_DEVICE_TOKEN through your shell secret manager.
 node bin/agent-read.mjs
 node bin/agent-read.mjs notes.list
@@ -87,3 +87,18 @@ Set the key in the process secret environment. In Docker, use the private `deplo
 ## Verification
 
 Run `npm test` and `npm run test:foundation` with `DATABASE_URL` pointing at a fresh disposable PostgreSQL database. The locked production dependencies returned zero known vulnerabilities in `npm audit --omit=dev` during verification. The foundation integration suite covers manifest rollback, app isolation, device enrollment and revocation, MCP discovery and reads, model adapter routing, upgrading Notes independently, restart recovery and retention after removal.
+
+## Local port map
+
+The launcher listens on **127.0.0.1:4310**. It used to use 4000, which is LiteLLM's port in the NEXT GENT stack, so the two could not run together. Set `PORT` (server) and `PLATFORM_URL` / `CC_PLATFORM` (clients) to move it.
+
+| Port | Service |
+|---|---|
+| 4310 | foundation launcher (this repo) |
+| 4301–4303 | reference app origins (this repo) |
+| 4000 | LiteLLM model gateway |
+| 3100 | Paperclip |
+| 8642 | Hermes API server |
+| 7790 | node-mcp-hub |
+| 7795 | approval gateway |
+| 11434 | Ollama |

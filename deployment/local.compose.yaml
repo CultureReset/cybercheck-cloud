@@ -23,15 +23,15 @@ services:
     environment:
       DATABASE_URL: postgres://nextgent:${NEXTGENT_DB_PASSWORD:?set a URL-safe NEXTGENT_DB_PASSWORD}@db:5432/nextgent
       BIND_HOST: 0.0.0.0
-      PORT: 4000
-      PLATFORM_URL: http://localhost:4000
+      PORT: 4310
+      PLATFORM_URL: http://localhost:4310
     ports:
-      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:4310:4310"
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4310/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -41,7 +41,7 @@ services:
       dockerfile: deployment/Dockerfile
     command: ["node", "reference-apps/serve.mjs"]
     environment:
-      PLATFORM_URL: http://localhost:4000
+      PLATFORM_URL: http://localhost:4310
       REFERENCE_BIND_HOST: 0.0.0.0
     ports:
       - "127.0.0.1:4301:4301"
