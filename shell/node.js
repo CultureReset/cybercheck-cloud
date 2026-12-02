@@ -73,6 +73,12 @@ function showAuth(authenticated) {
   element('auth').hidden = authenticated;
   element('workspace').hidden = !authenticated;
   element('sign-out').hidden = !authenticated;
+  if (!authenticated) {
+    element('register').hidden = true;
+    element('sign-in').hidden = false;
+    element('register').reset();
+    element('sign-in').reset();
+  }
 }
 
 async function session() {

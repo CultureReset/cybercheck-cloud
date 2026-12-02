@@ -103,7 +103,12 @@ try {
     if (name === 'Smart Calendar') {
       if (phase === 'create') {
         await frame.getByLabel('Title').fill('Launch event reminder');
-        await frame.getByLabel('Starts').fill(new Date(Date.now() - 60000).toISOString().slice(0, 16));
+        const localStart = await page.evaluate(() => {
+          const date = new Date(Date.now() - 60000);
+          date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+          return date.toISOString().slice(0, 16);
+        });
+        await frame.getByLabel('Starts').fill(localStart);
         await frame.getByRole('button', { name: 'Add event' }).click();
       }
       await frame.getByText('Launch event reminder', { exact: false }).waitFor();
