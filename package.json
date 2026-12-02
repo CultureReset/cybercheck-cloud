@@ -24,7 +24,8 @@
     "test:intelligence": "node --test test/intelligence.mjs",
     "test:workforce": "node --test test/workforce.mjs",
     "test:lifecycle": "node --test test/lifecycle.mjs",
-    "test:hybrid": "node --test test/hybrid.mjs"
+    "test:hybrid": "node --test test/hybrid.mjs",
+    "test:physical": "node --test test/physical.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

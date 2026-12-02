@@ -1,6 +1,7 @@
 import { one, q, tx } from './db.js';
 import { claimTasks, settleTask } from './task-queue.js';
 import { runAgentRead } from './agent-tools.js';
+import { dispatchPhysical } from './physical.js';
 import { dispatchRuntime, runtimeFor, runtimeCredential } from '../adapters/runtime-registry.js';
 
 async function validateSource(task) {
@@ -78,6 +79,12 @@ export async function workTasks({ limit = 10 } = {}) {
         if (!device) throw new Error('device_unavailable');
         const result = await runAgentRead(device, task.input.capability);
         await tx(db => settleTask(db, task, { state: 'completed', result }));
+        continue;
+      }
+      if (task.kind === 'physical_action') {
+        // Computed outside the transaction: the gateway call must not hold a connection open.
+        const outcome = await dispatchPhysical(task);
+        await tx(db => settleTask(db, task, outcome));
         continue;
       }
       // Validate credentials before crossing the remote dispatch boundary.

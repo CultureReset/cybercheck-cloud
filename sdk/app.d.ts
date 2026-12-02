@@ -2,7 +2,7 @@ export interface Workspace { id: string; slug: string; name: string }
 export interface Task {
   id: string;
   state: 'awaiting_approval' | 'queued' | 'running' | 'waiting_external' | 'completed' | 'failed' | 'cancelled' | 'uncertain';
-  kind: 'notification' | 'agent_read' | 'runtime';
+  kind: 'notification' | 'agent_read' | 'runtime' | 'physical_action';
   run_at: string;
   attempts?: number;
   error_code?: string | null;

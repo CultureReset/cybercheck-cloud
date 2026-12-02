@@ -13,11 +13,12 @@ import * as audit from '../../audit.js';
 import * as oauth from '../../oauth.js';
 import { requireUser, requireWorkspaceRole } from '../auth.js';
 import { listDevices, registerDevice, revokeDevice } from '../../devices.js';
-import { q } from '../../db.js';
+import { q, one } from '../../db.js';
 import { complete, listModels, stream as streamModel } from '../../model-providers.js';
 import { config } from '../../config.js';
 import { usageSummary } from '../../usage.js';
 import { createPairingCode, listConflicts } from '../../sync.js';
+import { assertExecutorCan } from '../../physical.js';
 
 export const router = Router({ mergeParams: true });
 
@@ -171,6 +172,7 @@ router.post('/:workspaceId/tasks', admin, async (req, res) => {
   const { kind, input, idempotencyKey, runAt } = req.body ?? {};
   const data = validateTask(kind, input);
   if (kind === 'runtime') runtimeFor(req.workspace.id, data.runtimeId);
+  if (kind === 'physical_action') await assertExecutorCan(req.workspace.id, data.deviceId, data.action);
   res.status(202).json({ task: await submitTask({
     workspaceId: req.workspace.id, userId: req.user.id,
     kind, input: data, idempotencyKey, runAt,
@@ -191,7 +193,10 @@ router.post('/:workspaceId/tasks/:taskId/cancel', admin, async (req, res) => {
 router.get('/:workspaceId/tasks/:taskId', admin, async (req, res) => {
   const task = await taskFor(req.workspace.id, req.params.taskId);
   const history = await q('select state,at,detail from platform.task_history where task_id = $1 order by id', [task.id]);
-  res.json({ task: { ...task, inputHash: inputHash(task.input) }, history });
+  const physical = task.kind === 'physical_action' ? await one(
+    `select a.id, a.state, a.action, a.expires_at, r.id as receipt_id, r.outcome, r.evidence_kind, r.evidence_sha256, r.evidence_file_id, r.late
+       from platform.physical_actions a left join platform.action_receipts r on r.action_id = a.id where a.task_id = $1`, [task.id]) : null;
+  res.json({ task: { ...task, inputHash: inputHash(task.input) }, history, ...(physical && { physical }) });
 });
 
 router.get('/:workspaceId/runtimes', admin, (req, res) => {

@@ -13,11 +13,11 @@ export async function submitTask({
   idempotencyKey, runAt = new Date().toISOString(),
 }, db = null) {
   if (!db) return tx(client => submitTask({ workspaceId, installationId, userId, kind, input, idempotencyKey, runAt }, client));
-  if (!['notification', 'agent_read', 'runtime'].includes(kind) ||
+  if (!['notification', 'agent_read', 'runtime', 'physical_action'].includes(kind) ||
       typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || idempotencyKey.length > 200 ||
       !input || typeof input !== 'object' || Array.isArray(input) ||
       !Number.isFinite(Date.parse(runAt))) throw badRequest('Invalid task request');
-  const state = kind === 'runtime' ? 'awaiting_approval' : 'queued';
+  const state = ['runtime', 'physical_action'].includes(kind) ? 'awaiting_approval' : 'queued';
   const row = await db.one(
     `insert into platform.tasks(workspace_id, installation_id, requested_by, kind, input, idempotency_key, state, run_at)
       values ($1,$2,$3,$4,$5,$6,$7,$8)

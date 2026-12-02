@@ -9,6 +9,12 @@ const inputSchemas = {
     title: z.string().min(1).max(150),
     prompt: z.string().min(1).max(12_000),
   }).strict(),
+  physical_action: z.object({
+    deviceId: z.string().uuid(),
+    action: z.string().regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/).max(64),
+    params: z.record(z.string().max(64), z.union([z.string().max(1000), z.number(), z.boolean(), z.null()])).refine(v => Object.keys(v).length <= 20),
+    title: z.string().min(1).max(150),
+  }).strict(),
 };
 export function validateTask(kind, input) {
   const schema = inputSchemas[kind];

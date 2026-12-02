@@ -32,6 +32,7 @@ import { router as appApi } from './routes/app.js';
 import { router as devices, mcp } from './routes/devices.js';
 import { router as publicApi } from './routes/public.js';
 import { router as sync, pairing } from './routes/sync.js';
+import { router as executor } from './routes/executor.js';
 
 export function createServer() {
   const app = express();
@@ -112,6 +113,7 @@ export function createServer() {
   app.use('/v1/devices', devices);
   app.use('/v1/sync', sync);
   app.use('/v1/pair', pairing);
+  app.use('/v1/executor', executor);
   app.all('/mcp', mcp);
   app.use('/v1/catalog', catalog);
   app.use('/v1/workspaces', workspace);
