@@ -3,7 +3,7 @@
 // `cc publish --url https://where-it-runs`.
 import express from 'express';
 
-const platform = () => process.env.PLATFORM_URL ?? 'http://localhost:4000';
+const platform = () => process.env.PLATFORM_URL ?? 'http://localhost:4310';
 const app = express();
 app.use(express.json());
 

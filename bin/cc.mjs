@@ -202,14 +202,14 @@ function help() {
     cc apps                    what is published
     cc permissions             what this platform offers
 
-  --platform <url>   which platform (or CC_PLATFORM; default http://localhost:4000)
+  --platform <url>   which platform (or CC_PLATFORM; default http://localhost:4310)
 `);
 }
 
 // -- plumbing ---------------------------------------------------------------
 
 function platformUrl() {
-  return (flags.platform ?? process.env.CC_PLATFORM ?? 'http://localhost:4000').replace(/\/$/, '');
+  return (flags.platform ?? process.env.CC_PLATFORM ?? 'http://localhost:4310').replace(/\/$/, '');
 }
 
 async function platformVersion() {

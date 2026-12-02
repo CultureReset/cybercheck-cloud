@@ -7,4 +7,4 @@ if [[ ! -f deployment/.local.env ]]; then
 fi
 docker compose --env-file deployment/.local.env -f deployment/local.compose.yaml up -d --build --wait
 docker compose --env-file deployment/.local.env -f deployment/local.compose.yaml exec -T platform node reference-apps/publish.mjs
-printf 'Open http://localhost:4000/node/\n'
+printf 'Open http://localhost:4310/node/\n'
