@@ -111,6 +111,7 @@ test('the foundation provisions, isolates, upgrades and recovers extensions', { 
 
   let notes;
   let notesToken;
+  let attachmentId;
   let agent;
   let mcp;
   await t.test('three manifests register routes and share only granted workspace data', async () => {
@@ -119,6 +120,11 @@ test('the foundation provisions, isolates, upgrades and recovers extensions', { 
     await Promise.all(installed.map(id => enable(owner, id)));
     const [note, calendar, crm] = await Promise.all(installed.map(id => open(owner, id)));
     notesToken = note;
+    const uploaded = await request('/v1/app/files', {
+      method:'POST', token:note, status:201,
+      body:{name:'retained.txt',base64:Buffer.from('Retained note file').toString('base64')},
+    });
+    attachmentId = uploaded.file.id;
     await request('/v1/app/data/notes', { method: 'POST', token: note, status: 201, body: { title: 'Persistent note', body: 'First workspace' } });
     const event = await request('/v1/app/data/events', { method: 'POST', token: calendar, status: 201, body: { title: 'First meeting', starts_at: '2027-01-01T10:00:00Z' } });
     const emitted = await request('/v1/app/events', { method: 'POST', token: calendar, status: 202, body: { event: 'calendar.event_created', payload: { eventId: event.row.id } } });
@@ -194,7 +200,7 @@ test('the foundation provisions, isolates, upgrades and recovers extensions', { 
 
   await t.test('an app can upgrade independently, persist across restart and be reinstalled', async () => {
     const upgraded = structuredClone(manifests.notes);
-    upgraded.version = '1.1.0';
+    upgraded.version = '1.2.0';
     upgraded.data.tables.notes.columns.category = { type: 'text' };
     await publish(upgraded);
     const before = await request('/v1/app/data/notes', { token: notesToken });
@@ -218,6 +224,11 @@ test('the foundation provisions, isolates, upgrades and recovers extensions', { 
     await enable(owner, replacement);
     const rows = await request('/v1/app/data/notes', { token: await open(owner, replacement) });
     assert.equal(rows.rows[0].title, 'Persistent note');
+    const file = await fetch(platform + '/v1/app/files/' + attachmentId, {
+      headers:{authorization:'Bearer '+await open(owner,replacement)},
+    });
+    assert.equal(file.status,200);
+    assert.equal(await file.text(),'Retained note file');
     const enrollment = await one('select id from platform.devices where id = $1', [agent.device.id]);
     assert.equal(enrollment.id, agent.device.id);
     await request(owner.path + `/devices/${agent.device.id}`, { method: 'DELETE', token: owner.token });

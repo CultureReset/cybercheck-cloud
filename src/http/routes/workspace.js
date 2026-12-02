@@ -1,3 +1,11 @@
+import { exportWorkspace } from '../../workspace-export.js';
+import { connectorsFor, readConnector } from '../../../adapters/mcp-connectors.js';
+import { listSecrets, storeSecret, removeSecret } from '../../secrets.js';
+import { listFiles, putFile, getFile, sendFile } from '../../files.js';
+import { submitTask, inputHash, taskFor, approveTask, cancelTask, reconcileTask } from '../../task-queue.js';
+import { validateTask } from '../../task-validation.js';
+import { listRuntimes, runtimeFor } from '../../../adapters/runtime-registry.js';
+import { notificationsFor, readNotification } from '../../notifications.js';
 import { Router } from 'express';
 import * as installs from '../../installs.js';
 import * as identity from '../../identity.js';
@@ -140,4 +148,94 @@ router.get('/:workspaceId/models', admin, (req, res) => {
 
 router.post('/:workspaceId/models/:modelId/complete', admin, async (req, res) => {
   res.json(await complete({ workspaceId: req.workspace.id, id: req.params.modelId, prompt: req.body?.prompt }));
+});
+
+router.get('/:workspaceId/tasks', admin, async (req, res) => {
+  const tasks = await q(
+    `select id,kind,input,state,run_at,attempts,external_id,result,error_code,created_at,updated_at
+      from platform.tasks where workspace_id = $1 order by created_at desc limit 100`, [req.workspace.id]
+  );
+  res.json({ tasks: tasks.map(task => ({ ...task, inputHash: inputHash(task.input) })) });
+});
+
+router.post('/:workspaceId/tasks', admin, async (req, res) => {
+  const { kind, input, idempotencyKey, runAt } = req.body ?? {};
+  const data = validateTask(kind, input);
+  if (kind === 'runtime') runtimeFor(req.workspace.id, data.runtimeId);
+  res.status(202).json({ task: await submitTask({
+    workspaceId: req.workspace.id, userId: req.user.id,
+    kind, input: data, idempotencyKey, runAt,
+  }) });
+});
+
+router.post('/:workspaceId/tasks/:taskId/approve', admin, async (req, res) => {
+  res.json(await approveTask({
+    workspaceId: req.workspace.id, userId: req.user.id,
+    taskId: req.params.taskId, expectedHash: req.body?.inputHash,
+  }));
+});
+
+router.post('/:workspaceId/tasks/:taskId/cancel', admin, async (req, res) => {
+  res.json(await cancelTask({ workspaceId: req.workspace.id, userId: req.user.id, taskId: req.params.taskId }));
+});
+
+router.get('/:workspaceId/tasks/:taskId', admin, async (req, res) => {
+  const task = await taskFor(req.workspace.id, req.params.taskId);
+  const history = await q('select state,at,detail from platform.task_history where task_id = $1 order by id', [task.id]);
+  res.json({ task: { ...task, inputHash: inputHash(task.input) }, history });
+});
+
+router.get('/:workspaceId/runtimes', admin, (req, res) => {
+  res.json({ runtimes: listRuntimes(req.workspace.id) });
+});
+
+router.get('/:workspaceId/notifications', async (req, res) => {
+  res.json({ notifications: await notificationsFor(req.workspace.id, req.user.id) });
+});
+
+router.post('/:workspaceId/notifications/:notificationId/read', async (req, res) => {
+  res.json(await readNotification(req.workspace.id, req.user.id, req.params.notificationId));
+});
+
+router.get('/:workspaceId/secrets', admin, async (req,res) => {
+  res.json({secrets: await listSecrets(req.workspace.id)});
+});
+router.post('/:workspaceId/secrets', admin, async (req,res) => {
+  res.status(201).json(await storeSecret(req.workspace.id, req.body?.name, req.body?.value));
+});
+router.delete('/:workspaceId/secrets/:name', admin, async (req,res) => {
+  res.json(await removeSecret(req.workspace.id,req.params.name));
+});
+router.get('/:workspaceId/files', async (req,res) => {
+  res.json({files: await listFiles({workspaceId:req.workspace.id})});
+});
+router.post('/:workspaceId/files', admin, async (req,res) => {
+  res.status(201).json({file: await putFile({workspaceId:req.workspace.id,name:req.body?.name,base64:req.body?.base64})});
+});
+router.get('/:workspaceId/files/:fileId', async (req,res) => {
+  sendFile(res,await getFile({workspaceId:req.workspace.id,id:req.params.fileId}));
+});
+
+router.get('/:workspaceId/connectors', admin, (req,res) => {
+  res.json({connectors: connectorsFor(req.workspace.id).map(({id,readTools})=>({id,readTools}))});
+});
+router.post('/:workspaceId/connectors/:connectorId/read', admin, async (req,res) => {
+  res.json(await readConnector({
+    workspaceId:req.workspace.id,connectorId:req.params.connectorId,
+    capability:req.body?.capability,args:req.body?.arguments,
+  }));
+});
+
+router.get('/:workspaceId/export', admin, async (req,res) => {
+  const exported=await exportWorkspace(req.workspace.id);
+  res.set('cache-control','private, no-store');
+  res.set('content-disposition','attachment; filename="nextgent-workspace.json"');
+  res.json(exported);
+});
+
+router.post('/:workspaceId/tasks/:taskId/reconcile', admin, async (req,res) => {
+  res.json(await reconcileTask({
+    workspaceId:req.workspace.id,userId:req.user.id,taskId:req.params.taskId,
+    externalId:req.body?.externalId,confirmedNoRemoteJob:req.body?.confirmedNoRemoteJob === true,
+  }));
 });

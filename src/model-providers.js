@@ -1,3 +1,4 @@
+import { resolveSecret } from './secrets.js';
 import { badRequest, forbidden, notFound, PlatformError } from './errors.js';
 
 export function modelProviders() {
@@ -13,7 +14,9 @@ export function modelProviders() {
         !['http:', 'https:'].includes(url.protocol) ||
         (model.profile === 'cloud' && url.protocol !== 'https:') ||
         url.username || url.password || url.search || url.hash || providers.has(model.id) ||
-        (model.apiKeyEnv && !/^[A-Z][A-Z0-9_]*$/.test(model.apiKeyEnv))) {
+        (model.apiKeyEnv && !/^[A-Z][A-Z0-9_]*$/.test(model.apiKeyEnv)) ||
+        (model.secretName && !/^[a-z][a-z0-9._-]{0,63}$/.test(model.secretName)) ||
+        (model.apiKeyEnv && model.secretName)) {
       throw new Error('Invalid NEXTGENT_MODELS entry');
     }
     providers.set(model.id, { ...model, baseUrl: url.href.replace(/\/$/, '') });
@@ -33,8 +36,9 @@ export async function complete({ workspaceId, id, prompt }) {
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 12_000) {
     throw badRequest('Prompt must contain between 1 and 12000 characters');
   }
-  const key = model.apiKeyEnv ? process.env[model.apiKeyEnv] : null;
-  if ((model.apiKeyEnv || model.profile === 'cloud') && !key) throw forbidden('Model credentials are unavailable');
+  const key = model.secretName ? await resolveSecret(workspaceId,model.secretName)
+    : model.apiKeyEnv ? process.env[model.apiKeyEnv] : null;
+  if ((model.apiKeyEnv || model.secretName || model.profile === 'cloud') && !key) throw forbidden('Model credentials are unavailable');
   let response;
   try {
     response = await fetch(model.baseUrl + '/chat/completions', {

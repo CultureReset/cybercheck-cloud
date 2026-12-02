@@ -3,7 +3,7 @@
   "id": "nextgent.notes",
   "name": "Personal Notes",
   "summary": "Keep workspace notes in your own app.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "nextgent",
   "requires": {
     "platform": "^1"
@@ -19,7 +19,16 @@
       "title": "Personal Notes"
     }
   ],
-  "permissions": [],
+  "permissions": [
+    {
+      "id": "files.read",
+      "reason": "Open private attachments stored by Personal Notes."
+    },
+    {
+      "id": "files.write",
+      "reason": "Store private attachments alongside your workspace notes."
+    }
+  ],
   "capabilities": {
     "provides": [
       {

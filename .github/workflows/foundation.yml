@@ -31,3 +31,5 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:foundation
+      - run: npm run test:tasks
+      - run: npm run test:services

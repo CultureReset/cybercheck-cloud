@@ -6,3 +6,5 @@ node_modules
 npm-debug.log*
 
 deployment/.local.env
+
+deployment/.service.env

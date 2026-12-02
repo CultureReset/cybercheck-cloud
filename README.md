@@ -1,3 +1,5 @@
+See [integration status and configuration](docs/integration-status.md) for durable tasks, runtime adapters, account links, encrypted credentials, connectors and storage.
+
 # NEXT GENT foundation development branch
 
 See [install and acceptance](docs/foundation.md) for the PostgreSQL platform, NODE development launcher, reference apps, model adapter and scoped MCP agent connector. See [repository integration decisions](docs/repository-audit.md) for current ownership and remaining work.

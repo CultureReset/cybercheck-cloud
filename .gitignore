@@ -4,3 +4,8 @@ node_modules/
 *.log
 
 /deployment/.local.env
+
+/deployment/.service.env
+
+__pycache__/
+*.pyc

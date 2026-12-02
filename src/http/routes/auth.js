@@ -1,3 +1,4 @@
+import { linkIdentity, exchangeIdentity, unlinkIdentity } from '../../external-identity.js';
 import { Router } from 'express';
 import * as identity from '../../identity.js';
 import { requireUser, sessionToken, SESSION_COOKIE } from '../auth.js';
@@ -39,4 +40,21 @@ router.get('/me', requireUser, async (req, res, next) => {
   try {
     res.json({ user: req.user, workspaces: await identity.workspacesFor(req.user.id) });
   } catch (e) { next(e); }
+});
+
+router.post('/link-external', requireUser, async (req, res) => {
+  res.status(201).json(await linkIdentity({
+    userId: req.user.id, providerId: req.body?.providerId, token: req.body?.token,
+  }));
+});
+
+router.post('/exchange-external', async (req, res) => {
+  // Explicit bearer exchange leaves the caller responsible for storing its own session.
+  // It does not replace a browser session cookie from a cross-site request.
+  const result = await exchangeIdentity({ providerId: req.body?.providerId, token: req.body?.token });
+  res.json(result);
+});
+
+router.post('/unlink-external', requireUser, async (req, res) => {
+  res.json(await unlinkIdentity({ userId: req.user.id, providerId: req.body?.providerId }));
 });

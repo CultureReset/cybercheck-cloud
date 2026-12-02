@@ -14,6 +14,9 @@ services:
     volumes:
       - platform-pg:/var/lib/postgresql/data
   platform:
+    env_file:
+      - path: .service.env
+        required: false
     build:
       context: ..
       dockerfile: deployment/Dockerfile
@@ -22,7 +25,6 @@ services:
       BIND_HOST: 0.0.0.0
       PORT: 4000
       PLATFORM_URL: http://localhost:4000
-      NEXTGENT_MODELS: ${NEXTGENT_MODELS:-[]}
     ports:
       - "127.0.0.1:4000:4000"
     depends_on:

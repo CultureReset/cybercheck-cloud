@@ -4,7 +4,8 @@
 // Written to an outbox first, so an app that is slow or down delays its own
 // delivery and nobody else's.
 
-import { q, one } from './db.js';
+import { randomUUID } from 'node:crypto';
+import { q, one, tx } from './db.js';
 import { badRequest } from './errors.js';
 import { sign } from './tokens.js';
 import { liveScope } from './oauth.js';
@@ -50,38 +51,77 @@ export async function subscribersFor({ workspaceId, event }) {
 // Drains the outbox once. Called on a timer by the server, and directly by the
 // tests so that delivery is observable rather than eventual.
 export async function deliverPending({ limit = 50 } = {}) {
-  const pending = await q(
-    `select * from platform.event_outbox
-      where delivered_at is null and attempts < $2
-      order by created_at limit $1`,
-    [limit, MAX_ATTEMPTS]
-  );
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw badRequest('Invalid delivery limit');
+  // Expansion and subscriber capture commit together. New subscribers do not receive old events.
+  await tx(async db => {
+    const outbox = await db.q(
+      `select * from platform.event_outbox where expanded_at is null and delivered_at is null
+        order by id for update skip locked limit $1`, [limit]
+    );
+    for (const item of outbox) {
+      const subscribers = await subscribersFor({ workspaceId: item.workspace_id, event: item.event });
+      for (const subscriber of subscribers) {
+        if (subscriber.installation_id === item.installation_id) continue;
+        await db.q(
+          `insert into platform.event_deliveries(event_id, installation_id)
+            values ($1, $2) on conflict do nothing`, [item.id, subscriber.installation_id]
+        );
+      }
+      await db.q('update platform.event_outbox set expanded_at = now() where id = $1', [item.id]);
+    }
+  });
 
   let delivered = 0;
-  for (const item of pending) {
-    const subscribers = await subscribersFor({ workspaceId: item.workspace_id, event: item.event });
-    const failures = [];
-
-    for (const subscriber of subscribers) {
-      if (subscriber.installation_id === item.installation_id) continue;   // not your own event
+  let considered = 0;
+  for (let i = 0; i < limit; i++) {
+    const token = randomUUID();
+    const delivery = await one(
+      `with candidates as (
+        select id from platform.event_deliveries
+        where (state = 'queued' and next_attempt_at <= now())
+           or (state = 'running' and lease_until < now())
+        order by id for update skip locked limit 1
+      )
+      update platform.event_deliveries d set state = 'running', lease_token = $1,
+        lease_until = now() + interval '60 seconds', attempts = attempts + 1
+      from candidates where d.id = candidates.id returning d.*`,
+      [token]
+    );
+    if (!delivery) break;
+    considered++;
+    const item = await one('select * from platform.event_outbox where id = $1', [delivery.event_id]);
+    const subscriber = (await subscribersFor({ workspaceId: item.workspace_id, event: item.event }))
+      .find(candidate => candidate.installation_id === delivery.installation_id);
+    let state = 'cancelled';
+    let error = null;
+    if (subscriber) {
       try {
-        await post(subscriber, item);
-      } catch (e) {
-        failures.push(`${subscriber.app_id}: ${e.message}`);
+        await post(subscriber, { ...item, deliveryId: delivery.id });
+        state = 'delivered';
+        delivered++;
+      } catch {
+        state = delivery.attempts >= MAX_ATTEMPTS ? 'failed' : 'queued';
+        error = 'delivery_failed';
       }
     }
-
-    if (failures.length) {
-      await q(
-        `update platform.event_outbox set attempts = attempts + 1, last_error = $2 where id = $1`,
-        [item.id, failures.join('; ')]
-      );
-    } else {
-      await q('update platform.event_outbox set delivered_at = now() where id = $1', [item.id]);
-      delivered++;
-    }
+    await q(
+      `update platform.event_deliveries set state = $3, last_error = $4,
+        lease_token = null, lease_until = null,
+        next_attempt_at = now() + ($5 * interval '1 second'),
+        delivered_at = case when $3 = 'delivered' then now() else null end
+        where id = $1 and lease_token = $2`,
+      [delivery.id, token, state, error, Math.min(300, 2 ** delivery.attempts)]
+    );
   }
-  return { considered: pending.length, delivered };
+  await q(
+    `update platform.event_outbox o set delivered_at = now()
+      where expanded_at is not null and delivered_at is null
+        and not exists (
+          select 1 from platform.event_deliveries d where d.event_id = o.id
+            and d.state not in ('delivered','cancelled')
+        )`
+  );
+  return { considered, delivered };
 }
 
 async function post(subscriber, item) {
@@ -103,8 +143,11 @@ async function post(subscriber, item) {
       method: 'POST',
       redirect: 'error',
       signal: controller.signal,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ event: item.event, payload: item.payload, at: item.created_at }),
+      headers: {
+        'content-type': 'application/json', authorization: `Bearer ${token}`,
+        'idempotency-key': `nextgent-event-${item.deliveryId}`,
+      },
+      body: JSON.stringify({ id: String(item.deliveryId), eventId: String(item.id), event: item.event, payload: item.payload, at: item.created_at }),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
   } finally {

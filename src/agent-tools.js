@@ -1,3 +1,4 @@
+import { connectorsFor, readConnector } from '../adapters/mcp-connectors.js';
 import { q, one } from './db.js';
 import { select } from './appdata.js';
 import { list as listContacts } from './contacts.js';
@@ -18,15 +19,27 @@ export async function toolsFor(device) {
     const descriptor = row.pinned_manifest.capabilities?.provides?.find(item => item.id === row.capability_id);
     if (descriptor?.agent_read) tools.push({ ...row, dataSource: descriptor.agent_read });
   }
+  for (const connector of connectorsFor(device.workspace_id)) {
+    for (const tool of connector.readTools) {
+      if (device.capabilities.includes(tool.capability)) tools.push({
+        capability_id: tool.capability, summary: 'Read from ' + connector.id,
+        connectorId: connector.id,
+      });
+    }
+  }
   return tools.filter(tool => tools.filter(candidate => candidate.capability_id === tool.capability_id).length === 1);
 }
 
-export async function runAgentRead(device, capability) {
+export async function runAgentRead(device, capability, args = {}) {
   const tool = (await toolsFor(device)).find(candidate => candidate.capability_id === capability);
   if (!tool) throw forbidden('This capability is unavailable to this agent');
   let result;
   try {
-    if (tool.dataSource.source === 'contacts') {
+    if (tool.connectorId) {
+      result = await readConnector({workspaceId:device.workspace_id,connectorId:tool.connectorId,capability,args});
+    } else if (Object.keys(args).length) {
+      throw forbidden('Application record reads accept no arguments');
+    } else if (tool.dataSource.source === 'contacts') {
       const grant = await one(
         `select 1 from platform.installation_permissions
           where installation_id = $1 and permission_id = 'contacts.read' and revoked_at is null`,

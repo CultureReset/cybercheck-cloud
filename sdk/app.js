@@ -79,6 +79,18 @@ class Client {
   // Announce something. Other installed apps that subscribed will hear it.
   emit(event, payload = {}) { return this.#request('POST', '/v1/app/events', { event, payload }); }
 
+  files = {
+    list: () => this.#request('GET', '/v1/app/files').then(result => result.files),
+    put: (name, base64) => this.#request('POST', '/v1/app/files', { name, base64 }).then(result => result.file),
+    get: id => this.#request('GET', `/v1/app/files/${encodeURIComponent(id)}`),
+  };
+
+  scheduleNotification({ title, body, runAt, idempotencyKey }) {
+    return this.#request('POST', '/v1/app/tasks', { input: { title, body }, runAt, idempotencyKey });
+  }
+
+  cancelTask(id) { return this.#request('POST', `/v1/app/tasks/${encodeURIComponent(id)}/cancel`); }
+
   // Call a capability by name. Which app answers is the owner's business.
   call(capability, payload = {}) {
     return this.#request('POST', `/v1/app/capabilities/${encodeURIComponent(capability)}`, payload);
@@ -105,6 +117,9 @@ class Client {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (response.ok && response.headers.get('content-type')?.includes('application/octet-stream')) {
+      return response.blob();
+    }
     const parsed = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) throw new AppError(response.status, parsed);
     return parsed;
@@ -115,9 +130,12 @@ class Client {
   async #refresh() {
     if (window.parent === window) throw new Error('Token expired and there is no host to refresh from');
     const code = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Host did not answer a refresh request')), 10_000);
+      const timer = setTimeout(() => {
+        window.removeEventListener('message', listener);
+        reject(new Error('Host did not answer a refresh request'));
+      }, 10_000);
       const listener = event => {
-        if (event.data?.type !== 'cc:code') return;
+        if (event.source !== window.parent || event.origin !== new URL(PARAMS.get('cc_host') ?? this.#origin).origin || event.data?.type !== 'cc:code') return;
         clearTimeout(timer);
         window.removeEventListener('message', listener);
         resolve(event.data.code);

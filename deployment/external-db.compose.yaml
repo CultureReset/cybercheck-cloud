@@ -1,6 +1,9 @@
 name: nextgent-foundation-external
 services:
   platform:
+    env_file:
+      - path: .service.env
+        required: false
     build:
       context: ..
       dockerfile: deployment/Dockerfile
@@ -10,6 +13,5 @@ services:
       PORT: 4000
       PLATFORM_URL: ${PLATFORM_URL:?set PLATFORM_URL to the private reverse proxy URL}
       NODE_ENV: production
-      NEXTGENT_MODELS: ${NEXTGENT_MODELS:-[]}
     ports:
       - "127.0.0.1:4000:4000"

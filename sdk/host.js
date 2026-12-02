@@ -39,7 +39,9 @@ export function mountSurface(container, options) {
         fail('did not supply a separate application origin');
         return;
       }
-      frame.src = result.url;
+      const frameUrl = new URL(result.url);
+      frameUrl.searchParams.set('cc_host', location.origin);
+      frame.src = frameUrl.href;
       frame.title = result.surface?.title ?? title;
       frame.loading = 'lazy';
       frame.referrerPolicy = 'no-referrer';

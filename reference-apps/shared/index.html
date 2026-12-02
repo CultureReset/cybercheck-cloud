@@ -13,6 +13,14 @@
     <form id="editor" hidden></form>
     <p id="status" role="status">Connecting to your workspace…</p>
     <ul id="records"></ul>
+    <section id="attachments" hidden>
+      <h2>Attachments</h2>
+      <form id="upload">
+        <label>File (up to 256 KiB) <input name="file" type="file" required></label>
+        <button>Upload file</button>
+      </form>
+      <ul id="files"></ul>
+    </section>
     <details id="directory" hidden><summary>Shared contacts</summary><ul></ul></details>
   </main>
 </body>

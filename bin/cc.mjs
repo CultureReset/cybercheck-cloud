@@ -26,7 +26,10 @@ const CREDENTIALS = path.join(
   'cybercheck', 'credentials.json'
 );
 
-const [command, ...argv] = process.argv.slice(2);
+const [requestedCommand, ...argv] = process.argv.slice(2);
+let command = requestedCommand;
+if (command === 'create' && argv[0] === 'app') { command = 'init'; argv.shift(); }
+if (command === 'app') command = 'app-' + argv.shift();
 const flags = parseFlags(argv);
 
 // -- commands ---------------------------------------------------------------
@@ -316,7 +319,43 @@ function debounce(fn, ms) {
 // Last on purpose: a top-level await placed above these declarations runs
 // before they are initialised, and every helper here is a const.
 
-const COMMANDS = { init, login, dev, publish, apps, permissions, validate, help };
+async function manageApp(action) {
+  const workspace = flags.workspace;
+  const id = flags._[0];
+  if (!workspace || !id) throw new Error('Supply an application ID and --workspace <workspace UUID>');
+  const platform = platformUrl();
+  const options = { token: tokenFor(platform) };
+  const prefix = `/v1/workspaces/${encodeURIComponent(workspace)}/installations`;
+  const grants = typeof flags.grants === 'string' ? flags.grants.split(',').filter(Boolean) : [];
+  if (action === 'install') {
+    const result = await call(platform, prefix, {
+      ...options, method: 'POST', body: { appId: id, grants },
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  const installed = await call(platform, prefix, options);
+  const app = installed.installations.find(app => app.app_id === id);
+  if (!app) throw new Error('This application is not installed in the workspace');
+  const path = prefix + '/' + encodeURIComponent(app.id);
+  let result;
+  if (action === 'remove') {
+    result = await call(platform,path,{...options,method:'DELETE'});
+  } else if (action === 'upgrade') {
+    result = await call(platform,path+'/update',{...options,method:'POST',body:{grants}});
+  } else {
+    result = await call(platform,path+'/enabled',{...options,method:'POST',body:{enabled:action==='enable'}});
+  }
+  console.log(JSON.stringify(result,null,2));
+}
+const COMMANDS = {
+  init, login, dev, publish, apps, permissions, validate, help,
+  'app-install': () => manageApp('install'),
+  'app-enable': () => manageApp('enable'),
+  'app-disable': () => manageApp('disable'),
+  'app-remove': () => manageApp('remove'),
+  'app-upgrade': () => manageApp('upgrade'),
+};
 
 try {
   await (COMMANDS[command] ?? help)();

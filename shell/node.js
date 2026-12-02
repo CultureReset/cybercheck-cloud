@@ -99,14 +99,14 @@ async function render() {
   panel.replaceChildren();
   for (const item of document.querySelectorAll('nav button')) {
     item.setAttribute('aria-current', String(item.dataset.view === view));
-    item.hidden = item.dataset.view !== 'apps' && !isAdmin();
+    item.hidden = !['apps', 'notifications'].includes(item.dataset.view) && !isAdmin();
   }
   if (!workspaceList.value) {
     panel.append(node('p', 'No active workspace.'));
     return;
   }
   try {
-    const content = await ({ apps: appsView, devices: devicesView, models: modelsView })[view]();
+    const content = await ({ apps: appsView, devices: devicesView, models: modelsView, tasks: tasksView, notifications: notificationsView })[view]();
     if (version === renderVersion) panel.replaceChildren(content);
   } catch (error) {
     if (version === renderVersion) status.textContent = error.message;
@@ -261,6 +261,72 @@ async function modelsView() {
     }
   });
   section.append(form, output);
+  return section;
+}
+
+async function tasksView() {
+  const [{ tasks }, { runtimes }] = await Promise.all([api(route('/tasks')), api(route('/runtimes'))]);
+  const section = node('section');
+  section.append(node('h2', 'Tasks'), button('Refresh', render));
+  if (runtimes.length) {
+    const form = node('form');
+    const select = field('Agent service', 'runtimeId', 'select');
+    for (const runtime of runtimes) {
+      const option = node('option', runtime.label);
+      option.value = runtime.id;
+      select.firstElementChild.append(option);
+    }
+    const submit = node('button', 'Prepare request');
+    submit.type = 'submit';
+    form.append(select, field('Title', 'title'), field('Request', 'prompt', 'textarea'), submit);
+    formSubmit(form, async input => {
+      await api(route('/tasks'), 'POST', { kind: 'runtime', input, idempotencyKey: crypto.randomUUID() });
+      await render();
+    });
+    section.append(form);
+  } else {
+    section.append(node('p', 'No agent services are configured for this workspace.'));
+  }
+  for (const task of tasks) {
+    const card = node('article');
+    card.append(node('h3', task.input.title ?? task.input.capability ?? task.kind),
+      node('p', task.state.replaceAll('_', ' ')));
+    if (task.state === 'awaiting_approval') {
+      card.append(node('pre', task.input.prompt));
+      card.append(button('Approve this request', async () => {
+        await api(route(`/tasks/${task.id}/approve`), 'POST', { inputHash: task.inputHash });
+        await render();
+      }));
+    }
+    if (['queued', 'awaiting_approval'].includes(task.state)) {
+      card.append(button('Cancel', async () => {
+        await api(route(`/tasks/${task.id}/cancel`), 'POST');
+        await render();
+      }));
+    }
+    if (task.error_code) card.append(node('p', task.error_code.replaceAll('_', ' ')));
+    if (task.result) card.append(node('pre', JSON.stringify(task.result, null, 2)));
+    section.append(card);
+  }
+  if (!tasks.length) section.append(node('p', 'No tasks yet.'));
+  return section;
+}
+
+async function notificationsView() {
+  const { notifications } = await api(route('/notifications'));
+  const section = node('section');
+  section.append(node('h2', 'Notifications'), button('Refresh', render));
+  for (const notification of notifications) {
+    const card = node('article');
+    card.append(node('h3', notification.title), node('p', notification.body),
+      node('p', new Date(notification.created_at).toLocaleString()));
+    if (!notification.read_at) card.append(button('Mark read', async () => {
+      await api(route(`/notifications/${notification.id}/read`), 'POST');
+      await render();
+    }));
+    section.append(card);
+  }
+  if (!notifications.length) section.append(node('p', 'No notifications yet.'));
   return section;
 }
 

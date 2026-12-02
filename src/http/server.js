@@ -17,6 +17,7 @@ import express from 'express';
 import { connect, q } from '../db.js';
 import { ensureStore } from '../catalog.js';
 import { signingKey } from '../tokens.js';
+import { workTasks } from '../task-worker.js';
 import { deliverPending } from '../events.js';
 import { PlatformError } from '../errors.js';
 import { config, ROOT } from '../config.js';
@@ -112,8 +113,18 @@ export async function start({ port = config.port, host = config.host } = {}) {
 
   // Delivery is a loop, not a request. An app that is down delays its own
   // events and nobody else's.
-  const timer = setInterval(() => {
-    deliverPending().catch(e => console.error('event delivery:', e.message));
+  let working = false;
+  const timer = setInterval(async () => {
+    if (working) return;
+    working = true;
+    try {
+      await deliverPending({ limit: 10 });
+      await workTasks({ limit: 10 });
+    } catch {
+      console.error('Background work failed');
+    } finally {
+      working = false;
+    }
   }, config.eventDeliveryIntervalMs);
   timer.unref();
   server.once('close', () => clearInterval(timer));

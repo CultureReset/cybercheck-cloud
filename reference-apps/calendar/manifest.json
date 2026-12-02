@@ -3,7 +3,7 @@
   "id": "nextgent.calendar",
   "name": "Smart Calendar",
   "summary": "Create events and look up shared workspace contacts.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "nextgent",
   "requires": {
     "platform": "^1"
@@ -27,6 +27,14 @@
     {
       "id": "events.emit",
       "reason": "Announce that a new calendar event was recorded."
+    },
+    {
+      "id": "tasks.schedule",
+      "reason": "Schedule reminders for calendar events in this workspace."
+    },
+    {
+      "id": "notifications.create",
+      "reason": "Display event reminders in the workspace notification inbox."
     }
   ],
   "capabilities": {

@@ -41,7 +41,7 @@ A manifest declares the platform requirement, application dependencies, granted 
 
 Run `node bin/cc.mjs init ./my-extension` to scaffold the existing browser SDK template. The local `cc login`, `cc dev`, `cc publish` and `cc validate` commands use that same contract. App code runs on its own origin. The host exchanges a short-lived scoped handoff in an iframe and checks the frame's origin. Self-hosted publishers and their callback endpoints are trusted operators in this milestone.
 
-The Notes package owns its records. Calendar uses app-owned events and emits `calendar.event_created`. CRM writes workspace contacts that Calendar can read with an explicit `contacts.read` grant. Install or upgrade from the launcher. A normal removal keeps records. Upgrading requires explicit consent for newly required permissions. Previously granted scopes are checked again on each app request. The development launcher exposes installed dashboard surfaces, the device registry, agent read receipts and configured models.
+The Notes package owns its records. Calendar uses app-owned events, emits `calendar.event_created`, and schedules an in-app reminder. CRM writes workspace contacts that Calendar can read with an explicit `contacts.read` grant. Install or upgrade from the launcher. A normal removal keeps records. Upgrading requires explicit consent for newly required permissions. Previously granted scopes are checked again on each app request. The development launcher exposes installed dashboard surfaces, the device registry, agent read receipts and configured models.
 
 ## Device and agent clients
 
@@ -82,7 +82,7 @@ Model endpoints come from the operator-defined `NEXTGENT_MODELS` JSON array. Ent
 ]
 ```
 
-Set the key in the process secret environment. In Docker, explicitly pass the referenced secret environment variable through your private Compose override, and use an address reachable from the container for a model on the host. The workspace owner can select a configured model in the launcher. Provider/gateway credentials and deployment addresses stay server-side. The supplied tests exercise the OpenAI-compatible request with a fixture. Live inference, spending controls, provider streaming and permitted subscription-based runtimes require integration with configured services.
+Set the key in the process secret environment. In Docker, use the private `deployment/.service.env` file, and use an address reachable from the container for a model on the host. The workspace owner can select a configured model in the launcher. Provider/gateway credentials and deployment addresses stay server-side. The supplied tests exercise the OpenAI-compatible request with a fixture. Live inference, spending controls, provider streaming and permitted subscription-based runtimes require integration with configured services.
 
 ## Verification
 

@@ -17,7 +17,15 @@ const configurations = {
       try {
         await cc.emit('calendar.event_created', { eventId: row.id, startsAt: row.starts_at });
       } catch {
-        return 'Event saved. Its notification could not be queued.';
+        return 'Event saved. Its change event could not be queued.';
+      }
+      try {
+        await cc.scheduleNotification({
+          title: row.title, body: 'Your calendar event starts now.',
+          runAt: row.starts_at, idempotencyKey: 'calendar-reminder-' + row.id,
+        });
+      } catch {
+        return 'Event saved. Its reminder could not be scheduled.';
       }
     },
     describe: row => `${new Date(row.starts_at).toLocaleString()} • ${row.title}`,
@@ -78,6 +86,51 @@ try {
     }
   };
 
+  if (app === 'notes') {
+    const attachments = document.querySelector('#attachments');
+    const upload = document.querySelector('#upload');
+    const fileList = document.querySelector('#files');
+    const refreshFiles = async () => {
+      fileList.replaceChildren(...(await cc.files.list()).map(file => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.textContent = file.name;
+        button.type = 'button';
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const blob = await cc.files.get(file.id);
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = file.name; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (error) { status.textContent = error.message; }
+          finally { button.disabled = false; }
+        };
+        li.append(button);
+        return li;
+      }));
+    };
+    await refreshFiles();
+    attachments.hidden = false;
+    upload.onsubmit = async event => {
+      event.preventDefault();
+      const button = upload.querySelector('button');
+      button.disabled = true;
+      try {
+        const file = upload.querySelector('input').files[0];
+        if (!file || file.size > 262144) throw new Error('Choose a file up to 256 KiB');
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const chunks = [];
+        for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
+        await cc.files.put(file.name, btoa(chunks.join('')));
+        await refreshFiles();
+        status.textContent = 'File stored.';
+        upload.reset();
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+  }
   await refresh();
   const submit = setupForm();
   form.addEventListener('submit', async event => {
