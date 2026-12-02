@@ -62,6 +62,9 @@ test('durable work preserves authorization and delivery across failures', { time
     await Promise.all([workTasks(),workTasks(),workTasks()]);
     const count = await one('select count(*)::int as n from platform.notifications where task_id = $1',[tasks[0].id]);
     assert.equal(count.n,1);
+    const orphan=await submit('orphan',{userId:null});
+    await workTasks();
+    assert.equal((await one('select state from platform.tasks where id=$1',[orphan.id])).state,'cancelled');
     await assert.rejects(submit('dedupe', { input: { ...input, title: 'Different' } }),error => error.status === 409);
   });
 

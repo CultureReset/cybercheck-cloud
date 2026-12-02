@@ -5,7 +5,7 @@ import { dispatchRuntime, runtimeFor, runtimeCredential } from '../adapters/runt
 
 async function validateSource(task) {
   const workspace = await one("select id from platform.workspaces where id = $1 and status = 'active'", [task.workspace_id]);
-  if (!workspace) return false;
+  if (!workspace || (!task.installation_id && !task.requested_by)) return false;
   if (task.requested_by) {
     const membership = await one(
       `select m.role from platform.workspaces w
