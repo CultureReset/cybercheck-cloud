@@ -14,11 +14,13 @@ import * as oauth from '../../oauth.js';
 import { requireUser, requireWorkspaceRole } from '../auth.js';
 import { listDevices, registerDevice, revokeDevice } from '../../devices.js';
 import { q, one } from '../../db.js';
+import { forbidden } from '../../errors.js';
 import { complete, listModels, stream as streamModel } from '../../model-providers.js';
 import { config } from '../../config.js';
 import { usageSummary } from '../../usage.js';
 import { createPairingCode, listConflicts } from '../../sync.js';
 import { assertExecutorCan } from '../../physical.js';
+import * as knowledge from '../../knowledge.js';
 
 export const router = Router({ mergeParams: true });
 
@@ -269,3 +271,27 @@ router.post('/:workspaceId/pairing-codes', admin, async (req,res) => {
 router.get('/:workspaceId/sync/conflicts', admin, async (req,res) => {
   res.json({ conflicts: await listConflicts(req.workspace.id) });
 });
+
+// Knowledge sources record that the workspace consented to an index reading an account.
+router.get('/:workspaceId/knowledge/sources', admin, async (req,res) => {
+  res.json({ sources: await knowledge.listSources(req.workspace.id) });
+});
+router.post('/:workspaceId/knowledge/sources', admin, async (req,res) => {
+  res.status(201).json({ source: await knowledge.recordConsent({ workspaceId: req.workspace.id, userId: req.user.id,
+    connectorId: req.body?.connectorId, accountRef: req.body?.accountRef, description: req.body?.description ?? null }) });
+});
+router.delete('/:workspaceId/knowledge/sources/:sourceId', admin, async (req,res) => {
+  res.json(await knowledge.revokeConsent({ workspaceId: req.workspace.id, userId: req.user.id, sourceId: req.params.sourceId }));
+});
+router.post('/:workspaceId/knowledge/search', async (req,res) => {
+  res.json(await knowledge.searchAll({ workspaceId: req.workspace.id, userId: req.user.id,
+    query: req.body?.query, limit: req.body?.limit, connectorId: req.body?.connectorId ?? null }));
+});
+router.post('/:workspaceId/memories', async (req,res) => {
+  if (req.workspace.role === 'viewer') throw forbidden('Viewers cannot write memories');
+  res.status(201).json({ memory: await knowledge.remember({ workspaceId: req.workspace.id, userId: req.user.id, ...pick(req.body, ['scope','title','content','tags','source']) }) });
+});
+router.delete('/:workspaceId/memories/:memoryId', async (req,res) => {
+  res.json(await knowledge.forget({ workspaceId: req.workspace.id, userId: req.user.id, role: req.workspace.role, memoryId: req.params.memoryId }));
+});
+const pick = (body, keys) => Object.fromEntries(keys.filter(k => body?.[k] !== undefined).map(k => [k, body[k]]));

@@ -11,6 +11,11 @@ export async function exportWorkspace(workspaceId) {
     );
     const contacts = await db.q('select * from platform.contacts where workspace_id=$1',[workspaceId]);
     const files = await db.q('select id,name,sha256,content,created_at from platform.files where workspace_id=$1',[workspaceId]);
+    // Shared memories and consent records belong to the workspace. Personal memories
+    // belong to their author and are not part of an administrator's export.
+    const memories = await db.q("select id,title,content,tags,source,created_at from platform.memories where workspace_id=$1 and scope='workspace' order by created_at",[workspaceId]);
+    const knowledgeSources = await db.q('select id,connector_id,account_ref,description,consented_at,revoked_at from platform.knowledge_sources where workspace_id=$1 order by consented_at',[workspaceId]);
+    const syncRecords = await db.q('select entity,entity_id,version,deleted,payload,updated_at from platform.sync_records where workspace_id=$1 order by entity,entity_id',[workspaceId]);
     const tables = await db.q('select namespace,logical_name,physical_name from platform.provisioned_tables order by namespace,logical_name');
     const applications = [];
     let size = 0;
@@ -22,7 +27,7 @@ export async function exportWorkspace(workspaceId) {
       if (rows.length) applications.push({ namespace:table.namespace,table:table.logical_name,rows });
     }
     const result = {
-      schemaVersion:1,createdAt:new Date().toISOString(),workspace,installations,contacts,applications,
+      schemaVersion:1,createdAt:new Date().toISOString(),workspace,installations,contacts,applications,memories,knowledgeSources,syncRecords,
       files:files.map(file=>({...file,content:file.content.toString('base64')})),
     };
     if (Buffer.byteLength(JSON.stringify(result)) > 25 * 1024 * 1024) {

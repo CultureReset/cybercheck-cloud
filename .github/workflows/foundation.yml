@@ -40,6 +40,7 @@ jobs:
       - run: npm run test:lifecycle
       - run: npm run test:hybrid
       - run: npm run test:physical
+      - run: npm run test:knowledge
   clean-install:
     runs-on: ubuntu-latest
     timeout-minutes: 15

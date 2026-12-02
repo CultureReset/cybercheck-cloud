@@ -11,7 +11,12 @@ const schema = z.array(z.object({
   url: z.string().url(),
   apiKeyEnv: z.string().regex(/^[A-Z][A-Z0-9_]*$/).optional(),
   secretName: z.string().regex(/^[a-z][a-z0-9._-]{0,63}$/).optional(),
-  readTools: z.array(z.object({ name: z.string().min(1).max(100), capability }).strict()).min(1).max(30),
+  readTools: z.array(z.object({
+    name: z.string().min(1).max(100), capability,
+    // Which argument names carry the search text and the result count, for tools used by the knowledge API.
+    queryArg: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/).optional(),
+    limitArg: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/).optional(),
+  }).strict()).min(1).max(30),
 }).strict()).max(100);
 
 export function connectorsFor(workspaceId) {
