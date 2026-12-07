@@ -1,249 +1,77 @@
-> **Status: an earlier attempt, not part of Ghost.** A standalone "modular app
-> store" (an app is a manifest and a URL, one login, many apps) with its own
-> Postgres schema and `cc` command-line tool. It is not deployed. The Store that
-> Ghost uses now lives in `gcr-api-clean` (`store_*` tables) and is managed from
-> `Admin-dashboard-main`; it reuses this family's app-manifest v1 shape. Its tests
-> need a Postgres `DATABASE_URL` (`npm test`).
+# cybercheck-cloud
 
----
+**What it is.** A standalone "modular app store" platform for CyberCheck, written as a Node 20 / Express 5 / Postgres API (package name `cybercheck-platform`). An app is a manifest plus a URL; a person signs in once and installs many apps into a workspace.
 
-# CyberCheck Platform
+**What it does.** It serves an API (`/v1/...`) and two browser SDK files (`/sdk/app.js`, `/sdk/host.js`). It has no pages of its own. It keeps a catalog of published apps, installs them into workspaces with named permissions, hands out short-lived scoped tokens to apps, stores each app's data, shared contacts, events and capability calls, and writes an audit log. A `cc` command-line tool lets a developer scaffold, serve and publish an app.
 
-A standalone, modular app store. One login, many apps.
+**Status: earlier attempt, not deployed.** The code is complete enough to run against Postgres, and it has a 53-case end-to-end test suite (`test/run.mjs`). I did not run it because it needs a live Postgres `DATABASE_URL`. The GitHub description says "Not deployed". The Store that Ghost uses now lives in other repos (`gcr-api-clean`, `store_*` tables, managed from `Admin-dashboard-main`) and reuses this family's app-manifest v1 shape.
 
-Nothing about any app is compiled into this repo. There is no `apps/` folder, no
-plugin registry to edit, no import to add. An app is **a manifest and a URL**,
-it lives in its own directory or its own repository, and adding one to a running
-platform is one command.
+## Where it fits
 
-```bash
-cc init ~/my-app          # scaffold an app, anywhere on disk
-cd ~/my-app && cc dev     # serve it and publish it — it is now in the store
-```
+CyberCheck is the private business network owner surface of A NEXT GENT. This repo is the first, standalone design of its app store (the idea behind the VAPPS Store). It does not touch the Ghost box, Paperclip, approvals or SMS. The manifest contract in `contract/app-manifest.v1.json` is a copy of one kept in a `cybercheck-marketplace` repo (not in this batch), which the rest of the family reuses.
 
-That is the whole path. Install it from the store like any other app.
+## How it works
 
----
+1. **Sign in.** A human registers or signs in at `/v1/auth/register` and `/v1/auth/sign-in` (`src/http/routes/auth.js`, `src/identity.js`). This creates a row in `platform.sessions`. Dashboards on another origin use bearer tokens, not cookies. `DASHBOARD_ORIGINS` lists which origins get CORS headers (`src/http/server.js`).
+2. **Publish an app.** A developer posts a manifest to `/v1/catalog/publish`. `src/manifest.js` validates it in two layers: JSON Schema (ajv) for shape, then `validate()` for rules the schema cannot know (the permission exists here, a public surface asked for `surface.public`, the id carries the publisher prefix). `src/catalog.js` then writes `apps`, `app_versions`, `releases` and the `app_declared_*` tables. Nothing downstream re-reads the manifest.
+3. **Install.** An owner or admin posts to `/v1/workspaces/:id/installations` (`src/installs.js`). This records the installation and its granted permissions and surfaces. Service-type apps get a client secret, of which only a hash is stored. Update, enable/disable, uninstall, surface publish toggle and permission grant/revoke are separate routes in `src/http/routes/workspace.js`.
+4. **Open an app.** The host dashboard mounts an iframe with `sdk/host.js`. The handoff route (`.../surfaces/:surfaceId/handoff`) issues a single-use, short-lived code bound to the app's pinned origin. The app trades it at `/v1/oauth/token` (`src/oauth.js`) for an access token signed with a key from `platform.signing_keys` (`src/tokens.js`). The public key is at `/v1/oauth/jwks.json`.
+5. **App calls.** With the token, the app uses `/v1/app/*` (`src/http/routes/app.js`): `context`, `workspace`, `members`, its own tables at `data/:table` (`src/appdata.js`), shared `contacts` (`src/contacts.js`), `events` (`src/events.js`, delivered from `platform.event_outbox`) and `capabilities/:capabilityId` (`src/capabilities.js`). `src/http/auth.js` has four middlewares: `requireUser`, `requireApp`, `requireWorkspaceRole`, `requireScope`. Grants are read from the database on every request, so a revoked permission stops working immediately.
+6. **Public surfaces.** `/public/:slug/surfaces` lists surfaces a workspace has published. Anonymous tokens are narrowed to permissions marked `public_safe`. A table accepts public writes only if its manifest says `"public": "append"`.
+7. **Audit.** `src/audit.js` writes to `platform.audit_log`. Owners and admins read it at `/v1/workspaces/:id/audit`.
 
+## What's inside
 
+| Path | What it holds |
+| --- | --- |
+| `package.json`, `package-lock.json` | Package `cybercheck-platform` 1.0.0, ESM, Node >=20. Dependencies: `ajv`, `ajv-formats`, `express`, `pg`. Scripts: `start`, `test`, `migrate`, `sync:contract`. Binary: `cc`. |
+| `.env.example`, `.gitignore`, `LICENSE` | Env template, ignore file, a 96-byte license file (package says `UNLICENSED`). |
+| `db/001_tenancy.sql` | `platform.users`, `organizations`, `org_members`, `workspaces`, `sessions`, `permissions`, `signing_keys`. |
+| `db/002_catalog.sql` | `stores`, `apps`, `app_versions`, `releases`, `app_declared_permissions/surfaces/capabilities/events`, `app_pricing`. |
+| `db/003_installations.sql` | `installations`, `installation_permissions`, `installation_surfaces`, `provisioned_tables`, `authorization_codes`, `audit_log`, `event_outbox`. |
+| `db/004_canonical.sql` | `platform.contacts` (shared contacts). |
+| `contract/app-manifest.v1.json` | The app manifest JSON Schema (a vendored copy). |
+| `src/` | Core modules: `config.js`, `db.js`, `errors.js`, `identity.js`, `tokens.js`, `oauth.js`, `manifest.js`, `catalog.js`, `installs.js`, `appdata.js`, `contacts.js`, `events.js`, `capabilities.js`, `audit.js`. |
+| `src/http/` | `server.js` (Express app, CORS, `/health`, mounts, static `/sdk`, error handler), `auth.js` (middlewares), `routes/{auth,catalog,workspace,oauth,app,public}.js`. |
+| `sdk/app.js`, `sdk/host.js` | Browser libraries. `app.js` is loaded by an app in its iframe. `host.js` is imported by the dashboard and holds the `postMessage` origin check. |
+| `bin/cc.mjs` | Developer CLI: `init`, `login`, `dev`, `publish`, `apps`, `permissions`, `validate`. |
+| `bin/migrate.mjs`, `bin/sync-contract.mjs` | Run the SQL files. Copy the contract from a sibling `cybercheck-marketplace` checkout. |
+| `templates/app/` | What `cc init` writes: `manifest.json`, `index.html`, `README.md`, `.gitignore.template`. |
+| `test/run.mjs` | 53 end-to-end checks, using the HTTP API against a real Postgres. |
+| `test/fixtures/` | A hosted app and a service app (`server.js`), used only by the tests. |
 
-<!-- branches:start -->
-## Branches
-
-*Read from GitHub on 2026-09-29. 3 branches.*
-
-- **Default branch on GitHub:** `claude/modular-web-app-store-32zh3e`. It does **not** yet have this README or the audit fixes; those are on `claude/repo-code-analysis-y4n1k7`, which contains every commit of `claude/modular-web-app-store-32zh3e` and more, so it can be fast-forwarded without losing anything.
-- **`claude/repo-code-analysis-y4n1k7`** is where the README audit, the screenshots and the fixes were made.
-- Every other branch is already contained in `claude/repo-code-analysis-y4n1k7`; nothing is only on another branch.
-
-| Branch | Last commit | Not in the work branch | Last commit message |
-| --- | --- | --- | --- |
-| `claude/repo-code-analysis-y4n1k7` (work branch) | 2026-09-29 | - | this README and the audit fixes |
-| `claude/modular-web-app-store-32zh3e` (default) | 2026-08-29 | 0 | refactor: The platform has no pages |
-| `main` | 2026-08-29 | 0 | refactor: The platform has no pages |
-
-<!-- branches:end -->
-
-## It has no pages
-
-The platform answers; it does not draw. There is no store website here, no
-customer page and no stylesheet — those live in the dashboard that embeds it,
-which for this stack is `cybercheck-web`. A store that ships its own site is a
-second place for a customer to log in and a second thing to restyle.
-
-What it serves is an API and two client libraries:
-
-    /v1/…            the API
-    /sdk/app.js      loaded by an app, inside its iframe
-    /sdk/host.js     loaded by the dashboard, to mount that iframe
-
-`host.js` is imported by the host at runtime rather than vendored, because it
-carries the origin check the whole security model rests on and that check must
-have one implementation. It takes a `handoff` function from the host, so
-sessions and tokens stay on the host's side of the line.
-
-A dashboard on another origin calls the API with a bearer token, never a
-cookie. Set `DASHBOARD_ORIGINS` to the origins allowed to do it; anything else
-gets no CORS headers at all rather than a partial set that half works.
-
-## Running the platform
+## Run / deploy
 
 ```bash
 createdb cybercheck_platform
-cp .env.example .env                     # the main knobs; defaults live in src/config.js
+cp .env.example .env
 DATABASE_URL=postgres://localhost/cybercheck_platform npm run migrate
-npm start
+npm start                      # node src/http/server.js, default port 4000
+DATABASE_URL=postgres://localhost/cc_test npm test
 ```
 
-```bash
-DATABASE_URL=postgres://localhost/cc_test npm test     # 53 cases
-```
+CLI: `cc init <dir>`, `cc login`, `cc dev [--port N]`, `cc publish --url <url>`, `cc validate`, `cc permissions`, `cc apps`. `cc validate` and `cc permissions` need no login.
 
-## Adding an app
+Env var names: `DATABASE_URL`, `PORT`, `PLATFORM_URL`, `DEFAULT_STORE_SLUG`, `DEFAULT_STORE_NAME`, `SESSION_TTL_SECONDS`, `ACCESS_TOKEN_TTL_SECONDS`, `HANDOFF_CODE_TTL_SECONDS`, `DASHBOARD_ORIGINS`, `APP_CALL_TIMEOUT_MS`, `EVENT_DELIVERY_INTERVAL_MS`, `NODE_ENV`, plus `CC_PLATFORM` and `XDG_CONFIG_HOME` for the CLI and `MARKETPLACE_CONTRACT` for contract sync. There is no Dockerfile, compose file, CI workflow or deploy config on this branch (a `ci/woodpecker` branch exists).
 
-`cc init` writes four files and hard-codes nothing — no platform address, no
-port, no publisher but yours:
+## Last month
 
-    manifest.json     what the app declares
-    index.html        what it shows
-    README.md         how to extend it
-    .gitignore
+Nothing. There are no commits since 2026-11-07. The newest commit is 2026-09-29 on the default branch (`claude/modular-web-app-store-32zh3e`). Full history in the shallow fetch is seven commits:
 
-`cc dev` serves that folder, publishes the manifest pointing at wherever it is
-serving, and republishes on every save. `cc publish --url https://…` does the
-same at a real address. The **same manifest** publishes to local, staging and
-production — the address is an argument, never a line in the file. There is a
-test that publishes one app at two different origins to prove it.
+- 2026-08-29, Matthew Johnson: "The platform, as its own product" and "The platform has no pages" (the whole code base).
+- 2026-09-29, Claude: five README commits (what it is, audit of claims against code, branch listing).
 
-| | |
-|---|---|
-| `cc init <dir>` | scaffold, anywhere |
-| `cc login` | sign in to a platform once (needed by `dev`, `publish`, `apps`) |
-| `cc dev [--port N]` | serve and publish live |
-| `cc publish --url <url>` | publish at a real address |
-| `cc validate` | check a manifest, no account needed |
-| `cc permissions` | what this platform offers, no account needed |
-| `cc apps` | what is published |
+Other branches on GitHub: `main` (same code as the default, 2026-08-29), `ci/woodpecker`, `claude/repo-code-analysis-y4n1k7`, `codex/nextgent-foundation`, `docs/product-readme`, `ng/p0-port-4310`. I did not read them.
 
-`cc validate` and `cc permissions` need no login on purpose. Requiring an
-account to read a contract is a reason not to build on a platform.
+## Gaps and risks
 
-## Three questions, answered before anything runs
-
-| | |
-|---|---|
-| **Who is this?** | a platform session (a human) or a scoped token (an installation) |
-| **Which workspace?** | membership, checked against the URL — never taken from it |
-| **May they do this?** | a permission the owner granted by name, read live |
-
-Four middlewares in `src/http/auth.js`: `requireUser` and `requireApp` answer
-the first question, `requireWorkspaceRole` the second, `requireScope` the third.
-A credential for one is never accepted by another: a platform session cannot
-call an app route (there is a test for that) and an app token is not looked up
-as a session, so it cannot call a user route (no test covers that direction).
-
-## The four states people confuse
-
-    installed    the app exists in this workspace
-    enabled      it is allowed to run
-    published    a public surface of it is on the customer-facing page
-    data         the owner's records, which outlive all three
-
-Four columns, four operations. Uninstalling keeps the records unless the
-manifest said otherwise or the owner asked, the uninstalled row survives, and
-reinstalling lands back on that data.
-
-## Why apps run in iframes
-
-The alternative is importing a third party's JavaScript into the platform's own
-page, where one bad app blanks the dashboard and any app can read every other
-app's token. So a surface is an iframe on the app's **own origin**, and
-`sdk/host.js` does three things that matter:
-
-- it trusts a `postMessage` only when `event.origin` is the origin that app's
-  manifest pinned — one line, and the whole model rests on it;
-- a surface that throws, hangs or 404s becomes a small "unavailable" card while
-  the rest of the page keeps working;
-- the handoff code in the frame URL is single-use, short-lived, and bound to
-  that pinned origin. The binding is checked against the request's `Origin`
-  header, so it stops a leaked code in a browser; a request that sends no
-  `Origin` header is not rejected by that check (`src/oauth.js`).
-
-## What an app may do
-
-| | Needs |
-|---|---|
-| Read and write its **own** tables | nothing — they are its tables |
-| Read the workspace profile, its members | `workspace.profile.read`, `workspace.members.read` |
-| Read and write **shared contacts** | `contacts.read`, `contacts.write` (deleting needs `contacts.delete`) |
-| Announce an event | `events.emit`, and the event must be in its manifest |
-| Receive an event | `events.subscribe` |
-| Call another app's capability | `capability.invoke` |
-| Appear on the customer-facing page | `surface.public` |
-
-Grants are read from the table on **every** request, not from the token: a
-permission revoked thirty seconds ago stops working now, not in fifteen minutes.
-The exception is an anonymous public-surface token, which keeps the narrowed
-scope it was minted with (`src/http/auth.js`).
-
-Shared contacts are the reason to install a second app — one writes a contact,
-another reads it, and neither knows the other exists. Capabilities are the same
-idea for behaviour: an app calls `notify.send` and the platform decides which
-installed app answers.
-
-## Public surfaces
-
-A public surface runs for whoever loads the page, so its token is anonymous and
-narrowed to the permissions marked `public_safe` — a column on
-`platform.permissions`, so adding one is a row, not a row plus an edit to a set
-in the token code. A table a public form writes to must say so:
-
-```json
-"items": { "public": "append", "columns": { … } }
-```
-
-Default `none`. `append` does not imply read: a stranger can submit a request and
-cannot read everyone else's back.
-
-## Configuration
-
-`src/config.js` is where the platform reads its environment — port, database,
-the platform's own address, store name, dashboard origins, three token
-lifetimes, an app-call timeout and an event-delivery interval. A few things sit
-outside it: `src/db.js` reads `DATABASE_URL` itself, `src/http/routes/auth.js`
-reads `NODE_ENV`, and the CLI reads `CC_PLATFORM` and `XDG_CONFIG_HOME`. The platform's own
-version comes from `package.json`, which is what an app's `requires.platform`
-range is checked against and what `/health` reports so tooling can pin without
-being told what to pin to.
-
-## Layout
-
-    db/          four migrations; every boundary above is a constraint here
-    contract/    the app manifest schema (vendored from cybercheck-marketplace)
-    src/         catalog, installs, tokens, identity, appdata, events, capabilities
-    sdk/         app.js (loaded by apps) and host.js (loaded by a dashboard)
-    bin/         cc — the developer CLI — plus migrate and contract sync
-    templates/   what `cc init` writes
-    test/        53 end-to-end cases, with fixtures — not apps
-
-There is deliberately no `apps/` directory. The test fixtures live under
-`test/fixtures/` and carry no address, for the same reason a scaffolded app
-carries none.
-
-## Postgres, and no substitute
-
-`src/db.js` requires a real database. Every rule above is a constraint in
-`db/*.sql` — the partial unique index that lets an app reinstall onto its old
-data, the check that only a public surface can be published, the one that says
-an installed row must record when. An in-memory stand-in ignores most of them,
-and a suite that passed against it would be agreeing with itself.
-
-## The contract
-
-`contract/app-manifest.v1.json` is a copy. The canonical schema lives in
-`cybercheck-marketplace`, because the catalog decides what an app may declare;
-today it is on that repo's `claude/modular-web-app-store-32zh3e` branch, and the
-`cybercheck-main` and `claude/repo-code-analysis-y4n1k7` branches have no
-`contract/` directory. `npm run sync:contract` copies it, and the suite fails if
-the two have drifted, but only when a sibling `../cybercheck-marketplace/contract/`
-(or `MARKETPLACE_CONTRACT`) exists; otherwise that check passes without comparing.
-
-Validation is two layers on purpose. The JSON Schema decides shape. `validate`
-in `src/manifest.js` decides what the schema cannot know: that a permission
-exists on *this* platform, that a public surface asked for `surface.public`,
-that an id carries its publisher's prefix. After that, nothing downstream reads
-a manifest again — the store renders `app_declared_*` rows, which came out of
-columns.
-
-## Not built yet
-
-- **Remote stores.** `stores` is a table with a `public_key` column and a
-  `remote` kind; fetching and signature verification are not written. This is
-  what lets a workspace enable somebody else's catalog, and it is the difference
-  between an app store and an ecosystem someone else controls.
-- **Billing.** `pricing` is declared, validated and stored. Nothing charges.
-- **Rate limiting.** A public surface accepts writes from strangers. It needs a
-  limiter before it faces the internet.
-- **App review.** Any signed-in developer can publish to the local store.
-- **Update UI.** `POST /installations/:id/update` works and refuses to widen
-  permissions silently; the store has no button for it.
+- Not deployed, and superseded by the store in `gcr-api-clean` / `Admin-dashboard-main`. Two store designs now exist.
+- Remote stores: the `stores` table has a `public_key` column and a `remote` kind, but fetching and signature checks are not written.
+- Billing: `pricing` is validated and stored, nothing charges.
+- No rate limiting on public surfaces, which accept writes from strangers.
+- No app review: any signed-in developer can publish to the local store.
+- No update button in any UI (the API route exists and refuses to widen permissions silently). There is no UI in this repo at all.
+- The handoff code's origin binding is checked against the `Origin` header, and a request that sends no `Origin` is not rejected by that check (`src/oauth.js`).
+- The contract-drift test only compares when a sibling `cybercheck-marketplace` checkout exists.
+- Tests need a real Postgres. I did not run them.
+- No committed secrets found. `.env.example` holds only local placeholders.
